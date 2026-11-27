@@ -36,4 +36,5 @@
 |---|---|---|
 | Vue の本番配信と Firebase Hosting | 本番で Vue をどこから配り、ブラウザから Rails をどう呼ぶかの選択肢(roadmap.md のフェーズ2の判断材料) | [vue-production-hosting.html](vue-production-hosting.html) |
 | Firebase と Google Cloud の関係 | Firebase のプロジェクトと Google Cloud のプロジェクトが同じ1つであること。ブラウザから呼ぶ機能と Rails から使う機能、使う機能と使わない機能、どちらのコンソールで操作するか | [firebase-and-google-cloud.html](firebase-and-google-cloud.html) |
+| Firebase と Google Cloud に至る技術選定(推測) | Firebase を選び、その結果として Google Cloud に決まるまでの技術選定の過程を、題材のサービスで推測したもの。候補の選別の方法(足切りと重み付け)、Firestore が JOIN と集計を苦手とする理由、データを Firestore と RDB のどちらに置くかの判断基準 | [firebase-tech-selection.html](firebase-tech-selection.html) |
 | テーブルと関連の全体像(ERD) | Rails のテーブルどうしのつながり(予定のテーブルを含む) | [erd.md](erd.md) |

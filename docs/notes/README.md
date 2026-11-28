@@ -37,4 +37,5 @@
 | Vue の本番配信と Firebase Hosting | 本番で Vue をどこから配り、ブラウザから Rails をどう呼ぶかの選択肢(roadmap.md のフェーズ2の判断材料) | [vue-production-hosting.html](vue-production-hosting.html) |
 | Firebase と Google Cloud の関係 | Firebase のプロジェクトと Google Cloud のプロジェクトが同じ1つであること。ブラウザから呼ぶ機能と Rails から使う機能、使う機能と使わない機能、どちらのコンソールで操作するか | [firebase-and-google-cloud.html](firebase-and-google-cloud.html) |
 | Firebase と Google Cloud に至る技術選定(推測) | Firebase を選び、その結果として Google Cloud に決まるまでの技術選定の過程を、題材のサービスで推測したもの。候補の選別の方法(足切りと重み付け)、Firestore が JOIN と集計を苦手とする理由、データを Firestore と RDB のどちらに置くかの判断基準 | [firebase-tech-selection.html](firebase-tech-selection.html) |
+| Firestore の非正規化の初歩 | RDB の考え方で Firestore を使うと、どこで困り、どう解決するか。コメントに会員の名前を出す例で、2回に分けて読む方法、名前をコピーする方法(非正規化)、コピーを Cloud Functions で書き換える方法、何をコピーするかの決め方(フェーズ4の判断材料) | [firestore-denormalization.html](firestore-denormalization.html) |
 | テーブルと関連の全体像(ERD) | Rails のテーブルどうしのつながり(予定のテーブルを含む) | [erd.md](erd.md) |

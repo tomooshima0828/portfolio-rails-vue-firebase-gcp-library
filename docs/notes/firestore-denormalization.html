@@ -1,0 +1,791 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firestore の非正規化の初歩</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=JetBrains+Mono:wght@400&family=Zen+Kaku+Gothic+New:wght@700&display=swap">
+<style>
+/* 学習ノート(layered-tech-explanation スキル)。
+   概念を初めて説明するノートなので、1章に1つの困りごとと、その答えになる新しい言葉を1つだけ出し、全体図は最後(8章)に置く。
+   色の割り当て:
+   a1=RDB、a2=ブラウザ(私たちのコード)、a3=会員の名前(元とコピー)、a4=Cloud Firestore、
+   a5=Cloud Functions for Firebase、a6=困りごとと、古いままのコピー */
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --band: #eaedf3;
+  --ink: #1a2130;
+  --muted: #586275;
+  --line: #d8dde6;
+  --accent: #34459f;
+  --code-bg: #f0f2f7;
+  --a1: #1a2130;  --a1-soft: #eceff4;
+  --a2: #7b3fa6;  --a2-soft: #efe4f6;
+  --a3: #8a5a14;  --a3-soft: #f6ecd9;
+  --a4: #3f67a3;  --a4-soft: #e3eaf5;
+  --a5: #0f766e;  --a5-soft: #dcf1ee;
+  --a6: #b0303d;  --a6-soft: #f8e2e4;
+  --font-display: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --font-body: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11141b; --surface: #191e28; --band: #161a23; --ink: #e5e8ee; --muted: #9ba4b3; --line: #2b3240;
+    --accent: #8f9ef0; --code-bg: #141821;
+    --a1: #e5e8ee;  --a1-soft: #222834;
+    --a2: #c49bf0;  --a2-soft: #2b1f3a;
+    --a3: #e0b46a;  --a3-soft: #33281a;
+    --a4: #8badde;  --a4-soft: #1a2538;
+    --a5: #4fd1c5;  --a5-soft: #12302d;
+    --a6: #ef7480;  --a6-soft: #3a1b21;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11141b; --surface: #191e28; --band: #161a23; --ink: #e5e8ee; --muted: #9ba4b3; --line: #2b3240;
+  --accent: #8f9ef0; --code-bg: #141821;
+  --a1: #e5e8ee;  --a1-soft: #222834;
+  --a2: #c49bf0;  --a2-soft: #2b1f3a;
+  --a3: #e0b46a;  --a3-soft: #33281a;
+  --a4: #8badde;  --a4-soft: #1a2538;
+  --a5: #4fd1c5;  --a5-soft: #12302d;
+  --a6: #ef7480;  --a6-soft: #3a1b21;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.85;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 72px;
+}
+main { max-width: 800px; margin: 0 auto; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font-family: var(--font-mono); font-size: .88em; background: var(--code-bg); padding: .1em .35em; border-radius: 4px; }
+p { margin: 0 0 14px; }
+
+/* 冒頭 */
+header.top { padding-top: 56px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: .04em; margin: 0 0 12px; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(28px, 5vw, 40px); line-height: 1.3; margin: 0 0 20px; text-wrap: balance; }
+.lead { font-size: 17px; }
+.answer { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 20px 0 0; }
+.answer p { margin: 0; }
+.answer ul, .answer ol { margin: 6px 0 0; padding-left: 1.2em; display: grid; gap: 2px; }
+.answer + .answer { margin-top: 12px; }
+
+h1, h2, h3 { word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 章 */
+section { padding-top: 52px; }
+h2 { font-family: var(--font-display); font-weight: 700; font-size: 24px; line-height: 1.4; margin: 0 0 12px; text-wrap: balance; display: flex; gap: 12px; align-items: baseline; }
+h2 .num { font-family: var(--font-mono); font-size: 22px; font-weight: 700; }
+h3 { font-family: var(--font-display); font-weight: 700; font-size: 17px; margin: 26px 0 8px; line-height: 1.5; text-wrap: balance; }
+
+/* 章の冒頭:新しい言葉と、困りごと・答え */
+.newword { font-size: 13px; color: var(--muted); margin: 0 0 14px; }
+.newword b { color: var(--ink); }
+.qa { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin: 0 0 18px; }
+.qa p { margin: 0; }
+.qa p + p { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.qa .k { display: inline-block; font-size: 12px; font-weight: 700; line-height: 1.7; padding: 0 9px; border-radius: 999px; margin-right: 8px; }
+.qa .q .k { color: var(--a6); background: var(--a6-soft); }
+.qa .ans .k { color: var(--accent); background: var(--code-bg); }
+
+/* 本文の中の登場人物の名前(図と同じ色) */
+.t-a1 { color: var(--a1); font-weight: 700; }
+.t-a2 { color: var(--a2); font-weight: 700; }
+.t-a3 { color: var(--a3); font-weight: 700; }
+.t-a4 { color: var(--a4); font-weight: 700; }
+.t-a5 { color: var(--a5); font-weight: 700; }
+.t-a6 { color: var(--a6); font-weight: 700; }
+
+/* 会員の名前(中心のデータ)。元もコピーも同じ色 */
+.nm { color: var(--a3); font-weight: 700; }
+.nm-old { color: var(--a6); font-weight: 700; }
+
+/* 画面の見本 */
+.screen { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 10px 16px; margin: 12px 0 16px; max-width: 340px; font-size: 15px; line-height: 1.8; }
+.screen p { margin: 0; }
+.screen .ttl { font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+
+/* 図 */
+figure { margin: 18px 0 8px; }
+.figbox { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto; }
+.figbox svg { display: block; width: 100%; height: auto; }
+.figbox svg.wide { min-width: 700px; }
+.figbox svg.mid { min-width: 620px; }
+figcaption { font-size: 13.5px; color: var(--muted); margin: 8px 2px 0; line-height: 1.7; }
+
+/* データの図(HTML):データベースの中のテーブル・コレクションと、その中身 */
+.store { border: 1.2px dashed var(--muted); border-radius: 12px; padding: 8px 12px 12px; }
+.store-name { font-size: 13px; color: var(--muted); margin: 0 0 6px; }
+.store-name b { color: var(--a4); }
+.store.rdb .store-name b { color: var(--a1); }
+.coll { background: var(--a4-soft); border: 1.5px solid var(--a4); border-radius: 8px; padding: 6px 10px 10px; }
+.store.rdb .coll { background: var(--a1-soft); border-color: var(--line); }
+.coll + .coll { margin-top: 10px; }
+.coll-name { font-size: 13.5px; font-weight: 700; margin: 0 0 6px; }
+.docs { display: flex; flex-wrap: wrap; gap: 8px; }
+.doc { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px 6px; font-family: var(--font-mono); font-size: 12.5px; line-height: 1.75; flex: 0 1 220px; min-width: 190px; }
+.doc p { margin: 0; white-space: nowrap; }
+.doc .id { font-weight: 700; color: var(--muted); }
+.doc .cp { background: var(--a3-soft); border-radius: 4px; margin: 0 -5px; padding: 0 5px; }
+.doc .old { background: var(--a6-soft); border-radius: 4px; margin: 0 -5px; padding: 0 5px; }
+.tg { font-family: var(--font-body); font-size: 11px; font-weight: 700; margin-left: 6px; padding: 0 6px; border-radius: 999px; border: 1px solid currentColor; color: var(--a3); }
+.tg.bad { color: var(--a6); }
+table.dbt { width: auto; font-family: var(--font-mono); font-size: 12.5px; background: var(--surface); border: 1px solid var(--line); }
+table.dbt th, table.dbt td { padding: 3px 14px; }
+table.dbt th { font-family: var(--font-mono); font-size: 12px; letter-spacing: 0; }
+
+/* 図の中。色はすべて CSS 変数で指定する(SVG に色を直接書かない) */
+svg text { font-family: var(--font-body); fill: var(--ink); font-size: 13px; }
+svg .s { font-size: 11.5px; fill: var(--muted); }
+svg .a { font-size: 12px; }
+svg .b { font-weight: 700; }
+svg .scene { font-weight: 700; font-size: 13px; }
+svg .bx-a2 { fill: var(--a2-soft); stroke: var(--a2); stroke-width: 1.5; }
+svg .bx-a4 { fill: var(--a4-soft); stroke: var(--a4); stroke-width: 1.5; }
+svg .bx-a5 { fill: var(--a5-soft); stroke: var(--a5); stroke-width: 1.5; }
+svg .bx-memo { fill: var(--bg); stroke: var(--line); stroke-width: 1.2; }
+svg .band { fill: var(--band); }
+svg .life { stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 4 4; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .ln-a2 { stroke: var(--a2); stroke-width: 1.8; fill: none; }
+svg .ln-a4 { stroke: var(--a4); stroke-width: 1.8; fill: none; }
+svg .ln-a5 { stroke: var(--a5); stroke-width: 1.8; fill: none; }
+svg .mk-a2 { fill: var(--a2); }
+svg .mk-a4 { fill: var(--a4); }
+svg .mk-a5 { fill: var(--a5); }
+
+/* 手順 */
+ol.flow { margin: 0 0 14px; padding-left: 1.4em; display: grid; gap: 4px; }
+ol.flow li { padding-left: 4px; }
+
+/* 注記 */
+.note { border-left: 3px solid var(--accent); background: var(--surface); padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 14.5px; line-height: 1.75; margin: 12px 0 16px; }
+.note p:last-child { margin-bottom: 0; }
+.note ul { margin: 4px 0 0; padding-left: 1.2em; }
+.note.key { border-left-color: var(--a3); }
+
+/* 表 */
+.tablewrap { overflow-x: auto; margin: 12px 0 16px; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; line-height: 1.6; }
+th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+th { font-family: var(--font-display); font-size: 13px; color: var(--muted); font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
+table.judge td:nth-child(n+2):nth-child(-n+4) { white-space: nowrap; }
+table.judge td:first-child, table.judge td:last-child { white-space: nowrap; font-weight: 700; }
+
+/* コード */
+pre { background: var(--code-bg); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-family: var(--font-mono); font-size: 13px; line-height: 1.7; margin: 12px 0 16px; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre .c { color: var(--accent); }
+code, pre { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+/* 確認用の問い */
+ol.check { padding-left: 1.4em; display: grid; gap: 8px; }
+ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
+
+@media (max-width: 640px) {
+  h2 { font-size: 21px; }
+  h2 .num { font-size: 19px; }
+}
+</style>
+</head>
+<body>
+
+<main>
+  <header class="top">
+    <p class="eyebrow">Issue に紐づかない · 学習メモ</p>
+    <h1>Firestore の非正規化の初歩</h1>
+    <p class="lead">RDB(このプロジェクトでは PostgreSQL)の考え方で Cloud Firestore を使うと、どこで困り、どう解決するのかを、1つの例で順に追います。各章では、困りごとを1つと、その答えになる新しい言葉を1つだけ出します。全体図は、最後の8章でまとめて示します。<a href="firebase-tech-selection.html#rails">技術選定のノート</a>の6章で出てきた「非正規化」を、より簡単な例で説明し直すページです。このプロジェクトでは、フェーズ4でコメントを Firestore に置くときに使う考え方です。</p>
+    <div class="note">
+      <p><strong>Cloud Firestore</strong>:Firebase のデータベースです。RDB のような表の形ではない、NoSQL のデータベースの1つです。ブラウザから直接読み書きできます。</p>
+      <p><strong>非正規化</strong>:同じデータを、使う場所にもコピーして保存しておくことです(4章)。</p>
+      <p><strong>Cloud Functions for Firebase</strong>:Firestore のデータが変わったことなどをきっかけに、私たちが書いたコードを、Google のサーバーで動かす製品です(6章)。</p>
+    </div>
+    <div class="answer">
+      <p><strong>要点</strong></p>
+      <ol>
+        <li>Firestore には JOIN がないため、ブラウザは、コメントを保存するときに、画面に必要なデータ(例:書いた会員の名前)もコメントのデータにコピーしておく。これが非正規化である。</li>
+        <li>ブラウザがコメントの一覧を読むのは1回で済む。代わりに、元のデータ(会員の名前)が変わったら、コピーもすべて書き換える必要がある。その書き換えは、Cloud Functions for Firebase に任せる。</li>
+        <li>コピーするのは、コメントの一覧の画面が毎回表示し、めったに変わらず、少しの間古くても会員が困らないデータに限る。</li>
+      </ol>
+    </div>
+    <div class="answer">
+      <p>このページで分かること</p>
+      <ul>
+        <li>RDB が、会員の名前を1か所にだけ置く理由(1章)</li>
+        <li>Firestore に、RDB と同じ形でデータを置く方法(2章)</li>
+        <li>JOIN がないときの2つの読み方(2回に分けて読む、コピーを読む)と、それぞれの損(3章、4章)</li>
+        <li>コピーが古くなる問題と、Cloud Functions for Firebase で書き換える方法(5章、6章)</li>
+        <li>何をコピーするかの決め方(7章)</li>
+        <li>全体図と、RDB(Rails)との対応表(8章)</li>
+      </ul>
+    </div>
+  </header>
+
+  <section id="rdb">
+    <h2><span class="num">1</span>出発点:RDB では、名前を1か所にだけ置く</h2>
+    <p class="newword">新しい言葉:<b>正規化</b></p>
+    <p>例として、記事のページの下に、コメントの一覧を、書いた会員の名前つきで表示する画面を考えます。このページでは、最後までこの例を使います。説明を簡単にするため、記事は1件だけとし、記事の ID は省きます。</p>
+    <div class="screen">
+      <p class="ttl">コメント(3件)</p>
+      <p><span class="nm">山田</span>:なるほど</p>
+      <p><span class="nm">佐藤</span>:同感です</p>
+      <p><span class="nm">山田</span>:助かりました</p>
+    </div>
+    <p>RDB では、このデータを2つのテーブルに分けて持ちます。コメントのテーブル <code>comments</code> は、書いた会員の ID(<code>member_id</code>)だけを持ち、名前は持ちません。名前は、会員のテーブル <code>members</code> にだけあります。</p>
+    <figure>
+      <div class="figbox">
+        <div class="store rdb">
+          <p class="store-name"><b>RDB</b>(このプロジェクトでは PostgreSQL)</p>
+          <div class="coll">
+            <p class="coll-name">comments テーブル</p>
+            <table class="dbt">
+              <thead><tr><th>id</th><th>member_id</th><th>text</th></tr></thead>
+              <tbody>
+                <tr><td>c1</td><td>m1</td><td>なるほど</td></tr>
+                <tr><td>c2</td><td>m2</td><td>同感です</td></tr>
+                <tr><td>c3</td><td>m1</td><td>助かりました</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="coll">
+            <p class="coll-name">members テーブル</p>
+            <table class="dbt">
+              <thead><tr><th>id</th><th>name</th></tr></thead>
+              <tbody>
+                <tr><td>m1</td><td><span class="nm">山田</span></td></tr>
+                <tr><td>m2</td><td><span class="nm">佐藤</span></td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <figcaption>図1:RDB の2つのテーブルです。色を付けた会員の名前は、<code>members</code> にだけあります。<code>comments</code> の <code>member_id</code> は、<code>members</code> の <code>id</code> を指します(外部キー)。ID は、読みやすくするために m1、c1 などと書いています。</figcaption>
+    </figure>
+    <p>このように、同じデータを1か所にだけ置く設計を、<strong>正規化</strong>といいます。正規化の利点は、会員が名前を変えるときに、Rails が <code>members</code> の1行を書き換えるだけで済むことです。山田さんのコメントが何件あっても、名前は1か所にしかないので、古い名前がどこかに残ることはありません。</p>
+    <p>コメントの一覧を表示するときは、Rails が次の SQL を送り、RDB が2つのテーブルを結び付けます(JOIN)。</p>
+<pre><code>SELECT comments.text, members.name
+FROM comments
+JOIN members ON members.id = comments.member_id;</code></pre>
+    <p>RDB は、<code>comments</code> の <code>member_id</code> と、<code>members</code> の <code>id</code> が同じ行どうしをつなげ、名前つきの3行を Rails に返します。つまり RDB は、コメントを<strong>読むときに</strong>、名前を組み合わせます。</p>
+  </section>
+
+  <section id="firestore">
+    <h2><span class="num">2</span>Firestore にも、同じ形で置く</h2>
+    <p class="newword">新しい言葉:<b>コレクション</b>と<b>ドキュメント</b></p>
+    <div class="qa">
+      <p class="q"><span class="k">困りごと</span>Firestore には、テーブルがありません。<code>comments</code> と <code>members</code> のデータを、どこに、どういう形で置けばよいでしょうか。</p>
+      <p class="ans"><span class="k">答え</span>テーブルの代わりに<strong>コレクション</strong>、行の代わりに<strong>ドキュメント</strong>を使います。</p>
+    </div>
+    <p>ドキュメントは、JSON のように、フィールド(項目の名前)と値の組を持つデータです。コレクションは、ドキュメントを入れておく入れ物です。RDB との対応は、次のとおりです。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>RDB</th><th>Firestore</th><th>この例では</th></tr></thead>
+        <tbody>
+          <tr><td>テーブル</td><td>コレクション</td><td><code>comments</code>、<code>members</code></td></tr>
+          <tr><td>行</td><td>ドキュメント</td><td>コメント1件、会員1人</td></tr>
+          <tr><td>列</td><td>フィールド</td><td><code>text</code>、<code>name</code></td></tr>
+          <tr><td>外部キー <code>member_id</code></td><td>会員の ID を入れたフィールド <code>memberId</code></td><td>コメントが、どの会員のものか</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <figure>
+      <div class="figbox">
+        <div class="store">
+          <p class="store-name"><b>Cloud Firestore</b></p>
+          <div class="coll">
+            <p class="coll-name">comments コレクション</p>
+            <div class="docs">
+              <div class="doc"><p class="id">c1</p><p>memberId: "m1"</p><p>text: "なるほど"</p></div>
+              <div class="doc"><p class="id">c2</p><p>memberId: "m2"</p><p>text: "同感です"</p></div>
+              <div class="doc"><p class="id">c3</p><p>memberId: "m1"</p><p>text: "助かりました"</p></div>
+            </div>
+          </div>
+          <div class="coll">
+            <p class="coll-name">members コレクション</p>
+            <div class="docs">
+              <div class="doc"><p class="id">m1</p><p>name: "<span class="nm">山田</span>"</p></div>
+              <div class="doc"><p class="id">m2</p><p>name: "<span class="nm">佐藤</span>"</p></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption>図2:図1と同じデータを、Firestore に置いたところです。白いカードの1枚が、1つのドキュメントです。<code>comments</code> の各ドキュメントは、会員の ID(<code>memberId</code>)だけを持ち、名前は <code>members</code> にだけあります。</figcaption>
+    </figure>
+    <p>データの置き方は、RDB とほとんど同じです。違いが出るのは、ブラウザが、名前つきのコメントの一覧を読もうとしたときです(3章)。</p>
+  </section>
+
+  <section id="twice">
+    <h2><span class="num">3</span>JOIN がないので、2回に分けて読む</h2>
+    <div class="qa">
+      <p class="q"><span class="k">困りごと</span>ブラウザは、コメントの一覧に、会員の名前も表示したい。しかし、Firestore には JOIN がありません。ブラウザが1回の問い合わせで読めるのは、1つのコレクションだけです。</p>
+      <p class="ans"><span class="k">答え</span>ブラウザが、<code>comments</code> と <code>members</code> を2回に分けて読み、自分で組み合わせます。</p>
+    </div>
+    <figure>
+      <div class="figbox">
+        <svg class="mid" viewBox="0 0 680 272" role="img" aria-label="2回に分けて読む流れ。ブラウザが comments のコメントを読み、Cloud Firestore が memberId だけを持つ3件を渡す。次にブラウザが members の m1 と m2 を読み、Cloud Firestore が名前つきの2人分を渡す。最後にブラウザが、memberId を手がかりにコメントと名前を組み合わせる。往復は2回、読む数は5件">
+          <defs>
+            <marker id="f3-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a2"/></marker>
+            <marker id="f3-a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a4"/></marker>
+          </defs>
+
+          <!-- Cloud Firestore のまとまり -->
+          <path d="M190 34 V26 H480 V34" class="ln"/>
+          <text x="335" y="19" text-anchor="middle" class="s">Cloud Firestore</text>
+
+          <!-- 縦の点線 -->
+          <line x1="80" y1="80" x2="80" y2="262" class="life"/>
+          <line x1="250" y1="80" x2="250" y2="262" class="life"/>
+          <line x1="420" y1="80" x2="420" y2="262" class="life"/>
+
+          <!-- 見出し -->
+          <rect x="20" y="40" width="120" height="40" rx="7" class="bx-a2"/>
+          <text x="80" y="65" text-anchor="middle" class="b a">ブラウザ</text>
+          <rect x="190" y="40" width="120" height="40" rx="7" class="bx-a4"/>
+          <text x="250" y="65" text-anchor="middle" class="b a">comments</text>
+          <rect x="360" y="40" width="120" height="40" rx="7" class="bx-a4"/>
+          <text x="420" y="65" text-anchor="middle" class="b a">members</text>
+
+          <!-- ① -->
+          <line x1="80" y1="116" x2="246" y2="116" class="ln-a2" marker-end="url(#f3-a2)"/>
+          <text x="165" y="108" text-anchor="middle" class="a">① コメントを読む</text>
+          <line x1="250" y1="146" x2="84" y2="146" class="ln-a4" marker-end="url(#f3-a4)"/>
+          <text x="165" y="138" text-anchor="middle" class="a">3件(memberId だけ)</text>
+
+          <!-- ② -->
+          <line x1="80" y1="176" x2="416" y2="176" class="ln-a2" marker-end="url(#f3-a2)"/>
+          <text x="335" y="168" text-anchor="middle" class="a">② m1 と m2 を読む</text>
+          <line x1="420" y1="206" x2="84" y2="206" class="ln-a4" marker-end="url(#f3-a4)"/>
+          <text x="335" y="198" text-anchor="middle" class="a">2人分(名前つき)</text>
+
+          <!-- ③ -->
+          <rect x="24" y="222" width="112" height="28" rx="6" class="bx-a2"/>
+          <text x="80" y="241" text-anchor="middle" class="a">③ 組み合わせる</text>
+
+          <!-- 数 -->
+          <rect x="512" y="100" width="156" height="124" rx="8" class="bx-memo"/>
+          <text x="526" y="126" class="b">往復:2回</text>
+          <text x="526" y="146" class="s">② は、① の結果が</text>
+          <text x="526" y="162" class="s">届いてから始まる</text>
+          <text x="526" y="194" class="b">読む数:5件</text>
+          <text x="526" y="212" class="s">3件 + 2件</text>
+        </svg>
+      </div>
+      <figcaption>図3:縦の点線は、上の箱の持ち主です。上から下へ時間が進みます。矢印の色は、矢印を出した側の色です。<code>comments</code> と <code>members</code> は、どちらも Cloud Firestore の中のコレクションです。</figcaption>
+    </figure>
+    <ol class="flow">
+      <li><span class="t-a2">ブラウザ</span> が、<span class="t-a4">Cloud Firestore</span> に、<code>comments</code> のコメントを問い合わせます。<span class="t-a4">Cloud Firestore</span> は、3件(c1、c2、c3)を渡します。3件には <code>memberId</code> はありますが、名前はありません。</li>
+      <li><span class="t-a2">ブラウザ</span> が、<span class="t-a4">Cloud Firestore</span> に、3件に出てきた会員(m1 と m2)を、<code>members</code> から問い合わせます。<span class="t-a4">Cloud Firestore</span> は、2人分のドキュメント(名前つき)を渡します。</li>
+      <li><span class="t-a2">ブラウザ</span> が、<code>memberId</code> を手がかりに、コメントと名前を組み合わせて表示します。</li>
+    </ol>
+    <div class="note">
+      <p><strong>Rails のエンジニアから見ると</strong>:Rails の <code>includes(:member)</code> も、内部では SQL を2回送ります(<code>comments</code> を読み、次に <code>members</code> を ID でまとめて読む)。Firestore では、この2回目の読み取りと組み合わせを、私たちがブラウザのコードとして書くことになります。</p>
+    </div>
+    <p>この方法でも、正しく表示できます。損は2つです。</p>
+    <ol class="flow">
+      <li><strong>ブラウザと Cloud Firestore の間の往復が2回になる。</strong>ブラウザは、① の結果(誰のコメントか)を受け取るまで、② を始められません。そのため、画面の表示が遅くなります。</li>
+      <li><strong>ブラウザが読むドキュメントの数が増える。</strong>Firestore では、読んだドキュメントの数だけ料金がかかります。この例では、ブラウザは1回の表示で 3 + 2 = 5件を読みます。コメントが20件、書いた会員が10人なら、30件です。</li>
+    </ol>
+    <p>この2つの損は、画面が表示されるたびに積み重なります。なお、Firestore が JOIN を提供しない理由は、<a href="firebase-tech-selection.html#rails">技術選定のノート</a>の6章「理由:Firestore が JOIN と集計を提供しないわけ」にあります。</p>
+  </section>
+
+  <section id="copy">
+    <h2><span class="num">4</span>名前をコピーしておく</h2>
+    <p class="newword">新しい言葉:<b>非正規化</b></p>
+    <div class="qa">
+      <p class="q"><span class="k">困りごと</span>ブラウザは、コメントの一覧を表示するたびに、<code>comments</code> を読みます。そのたびに2回に分けて読むと、画面の表示が遅く、読むドキュメントの数も多くなります。</p>
+      <p class="ans"><span class="k">答え</span>ブラウザが、コメントを書くときに、書いた会員の名前を、コメントのドキュメントにもコピーして保存しておきます。</p>
+    </div>
+    <figure>
+      <div class="figbox">
+        <div class="store">
+          <p class="store-name"><b>Cloud Firestore</b></p>
+          <div class="coll">
+            <p class="coll-name">comments コレクション</p>
+            <div class="docs">
+              <div class="doc"><p class="id">c1</p><p>memberId: "m1"</p><p class="cp">memberName: "<span class="nm">山田</span>"<span class="tg">コピー</span></p><p>text: "なるほど"</p></div>
+              <div class="doc"><p class="id">c2</p><p>memberId: "m2"</p><p class="cp">memberName: "<span class="nm">佐藤</span>"<span class="tg">コピー</span></p><p>text: "同感です"</p></div>
+              <div class="doc"><p class="id">c3</p><p>memberId: "m1"</p><p class="cp">memberName: "<span class="nm">山田</span>"<span class="tg">コピー</span></p><p>text: "助かりました"</p></div>
+            </div>
+          </div>
+          <div class="coll">
+            <p class="coll-name">members コレクション</p>
+            <div class="docs">
+              <div class="doc"><p class="id">m1</p><p>name: "<span class="nm">山田</span>"</p></div>
+              <div class="doc"><p class="id">m2</p><p>name: "<span class="nm">佐藤</span>"</p></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption>図4:図2の <code>comments</code> の各ドキュメントに、会員の名前のコピー(<code>memberName</code>)を足したところです。元の名前は、これまでどおり <code>members</code> にあります。</figcaption>
+    </figure>
+    <p>このように、同じデータを、使う場所にもコピーして保存しておくことを、<strong>非正規化</strong>といいます。1章の正規化(同じデータを1か所にだけ置く)の逆です。</p>
+
+    <h3>コピーを作るのは、コメントを書くとき</h3>
+    <p><span class="t-a2">ブラウザ</span> が、コメントの本文といっしょに、書いた会員の名前も保存します。</p>
+<pre><code><span class="c">// ブラウザのコード:コメントを書くとき</span>
+await addDoc(collection(db, "comments"), {
+  memberId: "m1",
+  memberName: "山田",   <span class="c">// 会員の名前のコピー</span>
+  text: "なるほど",
+})</code></pre>
+
+    <h3>読むのは、comments だけを1回</h3>
+<pre><code><span class="c">// ブラウザのコード:comments だけを読めば、名前もそろっている</span>
+const comments = await getDocs(collection(db, "comments"))</code></pre>
+    <figure>
+      <div class="figbox">
+        <svg class="mid" viewBox="0 0 680 200" role="img" aria-label="コピーを使って読む流れ。ブラウザが comments のコメントを読み、Cloud Firestore が名前つきの3件を渡す。members は読まない。往復は1回、読む数は3件">
+          <defs>
+            <marker id="f5-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a2"/></marker>
+            <marker id="f5-a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a4"/></marker>
+          </defs>
+
+          <path d="M190 34 V26 H480 V34" class="ln"/>
+          <text x="335" y="19" text-anchor="middle" class="s">Cloud Firestore</text>
+
+          <line x1="80" y1="80" x2="80" y2="190" class="life"/>
+          <line x1="250" y1="80" x2="250" y2="190" class="life"/>
+          <line x1="420" y1="80" x2="420" y2="190" class="life"/>
+
+          <rect x="20" y="40" width="120" height="40" rx="7" class="bx-a2"/>
+          <text x="80" y="65" text-anchor="middle" class="b a">ブラウザ</text>
+          <rect x="190" y="40" width="120" height="40" rx="7" class="bx-a4"/>
+          <text x="250" y="65" text-anchor="middle" class="b a">comments</text>
+          <rect x="360" y="40" width="120" height="40" rx="7" class="bx-a4"/>
+          <text x="420" y="65" text-anchor="middle" class="b a">members</text>
+
+          <line x1="80" y1="116" x2="246" y2="116" class="ln-a2" marker-end="url(#f5-a2)"/>
+          <text x="165" y="108" text-anchor="middle" class="a">① コメントを読む</text>
+          <line x1="250" y1="146" x2="84" y2="146" class="ln-a4" marker-end="url(#f5-a4)"/>
+          <text x="165" y="138" text-anchor="middle" class="a">3件(名前つき)</text>
+
+          <text x="428" y="132" class="s">読まない</text>
+
+          <rect x="512" y="100" width="156" height="80" rx="8" class="bx-memo"/>
+          <text x="526" y="126" class="b">往復:1回</text>
+          <text x="526" y="164" class="b">読む数:3件</text>
+        </svg>
+      </div>
+      <figcaption>図5:図3と同じ画面を、コピーを使って表示する流れです。<span class="t-a2">ブラウザ</span> は <code>comments</code> だけを読み、<code>members</code> は読みません。</figcaption>
+    </figure>
+    <p>3章の図3(2回に分けて読む流れ)と比べると、② の <code>members</code> の読み取りと、③ の組み合わせがなくなりました。ブラウザが受け取る <code>comments</code> のドキュメントに、名前がすでに入っているからです。</p>
+    <div class="note">
+      <p><strong>Rails のエンジニアから見ると</strong>:非正規化は、<code>comments</code> テーブルに <code>member_name</code> の列を足すことにあたります。RDB を使うアプリでは、正規化を崩すので、普通はこの列を足しません。Firestore を使うアプリでは、普通の設計です。なお、Rails の <code>counter_cache</code>(記事のテーブルに、コメントの件数の列を持つ)も、同じ考え方の非正規化です。</p>
+    </div>
+    <div class="note key">
+      <p>RDB は、コメントを<strong>読むときに</strong>、名前を組み合わせます(1章の JOIN)。非正規化では、ブラウザが、コメントを<strong>書くときに</strong>、名前を入れた形で保存しておきます。読むときの手間を、書くときに前払いする設計です。</p>
+    </div>
+  </section>
+
+  <section id="stale">
+    <h2><span class="num">5</span>名前が変わったら、コピーも書き換える</h2>
+    <p class="newword">新しい言葉:<b>不整合</b></p>
+    <div class="qa">
+      <p class="q"><span class="k">困りごと</span>山田さんが、名前を「山田太郎」に変えました。<code>members</code> の m1 は新しい名前になりますが、c1 と c3 にコピーした名前は「山田」のままです。コメントの一覧の画面には、古い名前が表示されます。</p>
+      <p class="ans"><span class="k">答え</span>私たちのコードが、会員の名前を書き換えるときに、その会員のコメントにあるコピーも、すべて書き換えます。</p>
+    </div>
+    <figure>
+      <div class="figbox">
+        <div class="store">
+          <p class="store-name"><b>Cloud Firestore</b></p>
+          <div class="coll">
+            <p class="coll-name">comments コレクション</p>
+            <div class="docs">
+              <div class="doc"><p class="id">c1</p><p>memberId: "m1"</p><p class="old">memberName: "<span class="nm-old">山田</span>"<span class="tg bad">古いまま</span></p><p>text: "なるほど"</p></div>
+              <div class="doc"><p class="id">c2</p><p>memberId: "m2"</p><p class="cp">memberName: "<span class="nm">佐藤</span>"<span class="tg">コピー</span></p><p>text: "同感です"</p></div>
+              <div class="doc"><p class="id">c3</p><p>memberId: "m1"</p><p class="old">memberName: "<span class="nm-old">山田</span>"<span class="tg bad">古いまま</span></p><p>text: "助かりました"</p></div>
+            </div>
+          </div>
+          <div class="coll">
+            <p class="coll-name">members コレクション</p>
+            <div class="docs">
+              <div class="doc"><p class="id">m1</p><p class="cp">name: "<span class="nm">山田太郎</span>"<span class="tg">書き換えた</span></p></div>
+              <div class="doc"><p class="id">m2</p><p>name: "<span class="nm">佐藤</span>"</p></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <figcaption>図6:山田さん(m1)が名前を変えた直後です。<code>members</code> の元の名前は新しくなりましたが、c1 と c3 のコピーは古いままです。</figcaption>
+    </figure>
+    <p>同じはずのデータが、置き場所によって違う状態を、<strong>不整合</strong>といいます。1章の正規化では、名前が1か所にしかないので、不整合は起きませんでした。非正規化は、読み取りを速くする代わりに、不整合が起きうる設計です。そのため、私たちのコードは、<code>members</code> の名前を書き換えるときに、<code>comments</code> のコピーも書き換える必要があります。</p>
+<pre><code><span class="c">// ① 元(members の m1)の名前を書き換える</span>
+await updateDoc(doc(db, "members", "m1"), { name: "山田太郎" })
+
+<span class="c">// ② m1 のコメントを探し、コピーを1件ずつ書き換える</span>
+const mine = await getDocs(query(collection(db, "comments"), where("memberId", "==", "m1")))
+for (const c of mine.docs) {
+  await updateDoc(c.ref, { memberName: "山田太郎" })
+}</code></pre>
+    <p>私たちのコードが書き換えるドキュメントの数は、コピーの数と同じです。山田さんのコメントが1000件あれば、1000件のドキュメントを書き換えます。Firestore では、書き込んだドキュメントの数だけ料金がかかります。これが、非正規化の損です。</p>
+    <div class="note">
+      <p><strong>Rails のエンジニアから見ると</strong>:もし RDB でコピーを持っていたなら、Rails は <code>member.comments.update_all(member_name: "山田太郎")</code> の SQL 1回で書き換えられます。Firestore には、条件に合うドキュメントをまとめて書き換える命令がないため、私たちのコードが1件ずつ書き換えます。</p>
+    </div>
+  </section>
+
+  <section id="functions">
+    <h2><span class="num">6</span>書き換えは、Cloud Functions に任せる</h2>
+    <p class="newword">新しい言葉:<b>Cloud Functions for Firebase</b></p>
+    <div class="qa">
+      <p class="q"><span class="k">困りごと</span>5章のコードを、ブラウザで動かしてよいでしょうか。① の元の書き換えが終わった後、② のコピーの書き換えの途中で、会員がページを閉じたり、通信が切れたりすると、一部のコメントだけが古い名前のまま残ります。</p>
+      <p class="ans"><span class="k">答え</span>コピーの書き換えは、Cloud Functions for Firebase に任せます。ブラウザは、<code>members</code> にある元の名前だけを書き換えます。</p>
+    </div>
+    <p><strong>Cloud Functions for Firebase</strong> は、Firestore のドキュメントが変わったことなどをきっかけに、私たちが書いたコードを、Google のサーバーで動かす製品です。</p>
+    <figure>
+      <div class="figbox">
+        <svg class="mid" viewBox="0 0 680 272" role="img" aria-label="コピーの書き換えを Cloud Functions に任せる流れ。① ブラウザが members の m1 の名前を山田太郎に書き換える。② Cloud Firestore が Cloud Functions に変更を知らせる。③ Cloud Functions が comments から m1 のコメントを問い合わせ、Cloud Firestore が c1 と c3 を渡す。④ Cloud Functions が c1 と c3 のコピーを書き換える">
+          <defs>
+            <marker id="f7-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a2"/></marker>
+            <marker id="f7-a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a4"/></marker>
+            <marker id="f7-a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a5"/></marker>
+          </defs>
+
+          <path d="M190 34 V26 H480 V34" class="ln"/>
+          <text x="335" y="19" text-anchor="middle" class="s">Cloud Firestore</text>
+
+          <line x1="80" y1="86" x2="80" y2="262" class="life"/>
+          <line x1="250" y1="86" x2="250" y2="262" class="life"/>
+          <line x1="420" y1="86" x2="420" y2="262" class="life"/>
+          <line x1="590" y1="86" x2="590" y2="262" class="life"/>
+
+          <rect x="20" y="40" width="120" height="46" rx="7" class="bx-a2"/>
+          <text x="80" y="68" text-anchor="middle" class="b a">ブラウザ</text>
+          <rect x="190" y="40" width="120" height="46" rx="7" class="bx-a4"/>
+          <text x="250" y="68" text-anchor="middle" class="b a">comments</text>
+          <rect x="360" y="40" width="120" height="46" rx="7" class="bx-a4"/>
+          <text x="420" y="68" text-anchor="middle" class="b a">members</text>
+          <rect x="524" y="40" width="132" height="46" rx="7" class="bx-a5"/>
+          <text x="590" y="60" text-anchor="middle" class="b a">Cloud Functions</text>
+          <text x="590" y="77" text-anchor="middle" class="s">for Firebase</text>
+
+          <line x1="80" y1="122" x2="416" y2="122" class="ln-a2" marker-end="url(#f7-a2)"/>
+          <text x="335" y="114" text-anchor="middle" class="a">① 名前を山田太郎に</text>
+          <line x1="420" y1="152" x2="586" y2="152" class="ln-a4" marker-end="url(#f7-a4)"/>
+          <text x="505" y="144" text-anchor="middle" class="a">② 変更を知らせる</text>
+          <line x1="590" y1="182" x2="254" y2="182" class="ln-a5" marker-end="url(#f7-a5)"/>
+          <text x="335" y="174" text-anchor="middle" class="a">③ m1 のコメント</text>
+          <line x1="250" y1="212" x2="586" y2="212" class="ln-a4" marker-end="url(#f7-a4)"/>
+          <text x="335" y="204" text-anchor="middle" class="a">c1 と c3</text>
+          <line x1="590" y1="242" x2="254" y2="242" class="ln-a5" marker-end="url(#f7-a5)"/>
+          <text x="335" y="234" text-anchor="middle" class="a">④ コピーを書き換える</text>
+        </svg>
+      </div>
+      <figcaption>図7:縦の点線と矢印の色は、図3と同じ決まりです。<span class="t-a2">ブラウザ</span> がするのは ① だけで、コピーを書き換えるのは <span class="t-a5">Cloud Functions</span> です。書き込みの完了の応答は省きました。</figcaption>
+    </figure>
+    <ol class="flow">
+      <li><span class="t-a2">ブラウザ</span> が、<span class="t-a4">Cloud Firestore</span> の <code>members</code> にある m1 の名前を、「山田太郎」に書き換えます。</li>
+      <li><span class="t-a4">Cloud Firestore</span> が、<span class="t-a5">Cloud Functions</span> に、m1 が変わったことを知らせます。</li>
+      <li><span class="t-a5">Cloud Functions</span> の上で動く私たちのコードが、<span class="t-a4">Cloud Firestore</span> に、<code>comments</code> の中の m1 のコメントを問い合わせます。<span class="t-a4">Cloud Firestore</span> は、c1 と c3 を渡します。</li>
+      <li><span class="t-a5">Cloud Functions</span> の上で動く私たちのコードが、c1 と c3 の <code>memberName</code> を「山田太郎」に書き換えます。</li>
+    </ol>
+<pre><code><span class="c">// Cloud Functions for Firebase のコード:members のドキュメントが書き換わると動く(②)</span>
+export const copyMemberName = onDocumentUpdated("members/{memberId}", async (event) => {
+  const before = event.data.before.data()
+  const after = event.data.after.data()
+  if (before.name === after.name) return   <span class="c">// 名前が変わっていなければ、何もしない</span>
+
+  <span class="c">// ③ その会員のコメントを探す</span>
+  const mine = await getFirestore().collection("comments")
+    .where("memberId", "==", event.params.memberId).get()
+
+  <span class="c">// ④ コピーを1件ずつ書き換える</span>
+  for (const c of mine.docs) {
+    await c.ref.update({ memberName: after.name })
+  }
+})</code></pre>
+    <p>③ と ④ のコードは、5章のコードの ② と同じことをします。違いは、コードが動く場所がブラウザではなく、Google のサーバーであることです。</p>
+
+    <h3>Cloud Functions に任せる理由</h3>
+    <p>結論から言うと、<strong>コピーの書き換えは、ブラウザの状態に左右されない場所で、確実に動かす必要がある</strong>からです。理由は3つです。</p>
+    <ol class="flow">
+      <li><strong>ブラウザのコードは、途中で止まることがある。</strong>会員がいつページを閉じるかは、私たちには分かりません。ブラウザのコードがコピーの書き換えの途中で止まると、不整合が残ります。</li>
+      <li><strong>Cloud Functions は、<code>members</code> のドキュメントが変わるたびに、Google のサーバーで私たちのコードを動かす。</strong>会員がページを閉じても、Cloud Functions の上のコードは止まりません。また、名前を変える画面が複数あっても、私たちが書く書き換えのコードは1か所で済みます。Rails でいえば、コントローラーではなく、モデルの <code>after_update_commit</code> に書くことにあたります。</li>
+      <li><strong>損は小さい。</strong>私たちが書くコードの量は、5章とほぼ同じです。代わりに、① から ④ が終わるまでの少しの間(ふつうは数秒程度。確認していない)、コメントの一覧の画面に古い名前が表示されることがあります。名前の表示なら、会員がこれで困ることはほとんどありません。</li>
+    </ol>
+    <p>つまり、得は「不整合が残らないこと」、損は「少しの間の時間差」です。この時間差を許容できるかどうかは、7章で、コピーするデータを決める問いの1つになります。</p>
+
+    <h3>受け持ち</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>すること</th><th>誰がするか</th></tr></thead>
+        <tbody>
+          <tr><td>① 元の名前を書き換える</td><td><span class="t-a2">ブラウザ</span> の、私たちのコード</td></tr>
+          <tr><td>② 変更を知らせる</td><td><span class="t-a4">Cloud Firestore</span> と <span class="t-a5">Cloud Functions</span>(Google が受け持つ)</td></tr>
+          <tr><td>③ ④ コピーを探して書き換える</td><td><span class="t-a5">Cloud Functions</span> の上で動く、私たちのコード</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>私たちが書くのは、① と、③ ④ のコードだけです。</p>
+  </section>
+
+  <section id="choose">
+    <h2><span class="num">7</span>何をコピーするかの決め方</h2>
+    <div class="qa">
+      <p class="q"><span class="k">困りごと</span>非正規化すると、ブラウザの読み取りは速くなります。では、会員のデータを全部、コメントのドキュメントにコピーしておけばよいのでしょうか。</p>
+      <p class="ans"><span class="k">答え</span>会員のデータを1つずつ、次の3つの問いで確認します。3つとも「はい」になるデータだけを、コメントのドキュメントにコピーします。</p>
+    </div>
+    <ol class="flow">
+      <li><strong>コメントの一覧の画面が、そのデータを毎回表示するか。</strong>たとえば、名前はコメントの横に毎回表示します。一覧の画面が表示しないデータ(自己紹介文など)は、コピーしても、<span class="t-a2">ブラウザ</span> が <code>members</code> を読む回数を減らせません。</li>
+      <li><strong>そのデータが変わる回数は、コメントの一覧が読まれる回数よりずっと少ないか。</strong>たとえば、会員が名前を変えるのはまれですが、コメントの一覧は1日に何度も読まれます。そのデータが変わるたびに、<span class="t-a5">Cloud Functions</span> は、コピーをすべて書き換えます(5章、6章)。</li>
+      <li><strong>コピーが少しの間古いままでも、会員が困らないか。</strong>たとえば、名前が数秒古くても、会員は困りません。元のデータが変わってから、<span class="t-a5">Cloud Functions</span> がコピーを書き換え終わるまでには、時間差があります(6章)。</li>
+    </ol>
+    <div class="tablewrap">
+      <table class="judge">
+        <thead><tr><th>会員のデータ</th><th>1. 一覧で毎回表示する</th><th>2. めったに変わらない</th><th>3. 古くても困らない</th><th>判断</th></tr></thead>
+        <tbody>
+          <tr><td>名前</td><td>はい</td><td>はい</td><td>はい</td><td>コピーする</td></tr>
+          <tr><td>アイコン画像の URL</td><td>はい</td><td>はい</td><td>はい</td><td>コピーする</td></tr>
+          <tr><td>自己紹介文</td><td>いいえ(会員のページでだけ使う)</td><td>―</td><td>―</td><td>コピーしない</td></tr>
+          <tr><td>最終ログイン日時</td><td>いいえ</td><td>いいえ(ログインのたびに変わる)</td><td>―</td><td>コピーしない</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>3つ目の問いが「いいえ」になるのは、在庫の数や残高のように、古い値で判断すると困るデータです。こうしたデータはコピーせず、ブラウザが毎回、元のドキュメントを読みます。</p>
+    <p>3つの問いのどれか1つでも「いいえ」なら、そのデータはコピーしません。ブラウザは、3章の「2回に分けて読む」方法で読みます。2回に分けて読む方法も、正しい方法の1つです。</p>
+  </section>
+
+  <section id="summary">
+    <h2><span class="num">8</span>まとめ:全体図と、RDB との対応</h2>
+    <p>1〜7章で出てきたものを、1枚にまとめます。場面は、起きる順に並べました。</p>
+    <figure>
+      <div class="figbox">
+        <svg class="wide" viewBox="0 0 800 450" role="img" aria-label="全体図。場面1 コメントを書く:ブラウザが comments に、コメントと名前のコピーを保存する。場面2 コメントを読む:ブラウザが comments だけを読み、Cloud Firestore が名前つきの3件を渡す。場面3 名前を変える:ブラウザが members の名前を書き換え、Cloud Firestore が Cloud Functions に変更を知らせ、Cloud Functions が m1 のコメントを問い合わせて c1 と c3 を受け取り、コピーを書き換える">
+          <defs>
+            <marker id="f8-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a2"/></marker>
+            <marker id="f8-a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a4"/></marker>
+            <marker id="f8-a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a5"/></marker>
+          </defs>
+
+          <!-- 場面の帯 -->
+          <rect x="0" y="96" width="800" height="66" class="band"/>
+          <rect x="0" y="166" width="800" height="90" class="band"/>
+          <rect x="0" y="260" width="800" height="180" class="band"/>
+
+          <text x="12" y="118" class="scene">場面 1</text>
+          <text x="12" y="136" class="a">コメントを書く</text>
+          <text x="12" y="152" class="s">書くたび</text>
+          <text x="12" y="188" class="scene">場面 2</text>
+          <text x="12" y="206" class="a">コメントを読む</text>
+          <text x="12" y="222" class="s">表示のたび(多い)</text>
+          <text x="12" y="282" class="scene">場面 3</text>
+          <text x="12" y="300" class="a">名前を変える</text>
+          <text x="12" y="316" class="s">変えたとき(まれ)</text>
+
+          <!-- Cloud Firestore のまとまり -->
+          <path d="M320 34 V26 H610 V34" class="ln"/>
+          <text x="465" y="19" text-anchor="middle" class="s">Cloud Firestore</text>
+
+          <!-- 縦の点線 -->
+          <line x1="210" y1="86" x2="210" y2="440" class="life"/>
+          <line x1="380" y1="86" x2="380" y2="440" class="life"/>
+          <line x1="550" y1="86" x2="550" y2="440" class="life"/>
+          <line x1="720" y1="86" x2="720" y2="440" class="life"/>
+
+          <!-- 見出し -->
+          <rect x="150" y="40" width="120" height="46" rx="7" class="bx-a2"/>
+          <text x="210" y="68" text-anchor="middle" class="b a">ブラウザ</text>
+          <rect x="320" y="40" width="120" height="46" rx="7" class="bx-a4"/>
+          <text x="380" y="68" text-anchor="middle" class="b a">comments</text>
+          <rect x="490" y="40" width="120" height="46" rx="7" class="bx-a4"/>
+          <text x="550" y="68" text-anchor="middle" class="b a">members</text>
+          <rect x="654" y="40" width="132" height="46" rx="7" class="bx-a5"/>
+          <text x="720" y="60" text-anchor="middle" class="b a">Cloud Functions</text>
+          <text x="720" y="77" text-anchor="middle" class="s">for Firebase</text>
+
+          <!-- 場面 1 -->
+          <line x1="210" y1="132" x2="376" y2="132" class="ln-a2" marker-end="url(#f8-a2)"/>
+          <text x="295" y="124" text-anchor="middle" class="a">コメントと名前のコピー</text>
+
+          <!-- 場面 2 -->
+          <line x1="210" y1="200" x2="376" y2="200" class="ln-a2" marker-end="url(#f8-a2)"/>
+          <text x="295" y="192" text-anchor="middle" class="a">コメントを読む</text>
+          <line x1="380" y1="230" x2="214" y2="230" class="ln-a4" marker-end="url(#f8-a4)"/>
+          <text x="295" y="222" text-anchor="middle" class="a">3件(名前つき)</text>
+
+          <!-- 場面 3 -->
+          <line x1="210" y1="294" x2="546" y2="294" class="ln-a2" marker-end="url(#f8-a2)"/>
+          <text x="465" y="286" text-anchor="middle" class="a">名前を山田太郎に</text>
+          <line x1="550" y1="324" x2="716" y2="324" class="ln-a4" marker-end="url(#f8-a4)"/>
+          <text x="635" y="316" text-anchor="middle" class="a">変更を知らせる</text>
+          <line x1="720" y1="354" x2="384" y2="354" class="ln-a5" marker-end="url(#f8-a5)"/>
+          <text x="465" y="346" text-anchor="middle" class="a">m1 のコメント</text>
+          <line x1="380" y1="384" x2="716" y2="384" class="ln-a4" marker-end="url(#f8-a4)"/>
+          <text x="465" y="376" text-anchor="middle" class="a">c1 と c3</text>
+          <line x1="720" y1="414" x2="384" y2="414" class="ln-a5" marker-end="url(#f8-a5)"/>
+          <text x="465" y="406" text-anchor="middle" class="a">コピーを書き換える</text>
+        </svg>
+      </div>
+      <figcaption>図8:全体図です。3つの場面のうち、最も多く起きるのは、表示のたびに起きる場面 2 です。非正規化では、場面 2 でブラウザが読むのは1回だけです。その代わりに、場面 1 でブラウザがコピーを作り、まれに起きる場面 3 で Cloud Functions がコピーを書き換えます。書き込みの完了の応答は省きました。</figcaption>
+    </figure>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>場面</th><th>いつ起きるか</th><th>誰が、何をするか</th><th>章</th></tr></thead>
+        <tbody>
+          <tr><td>1 コメントを書く</td><td>コメントを書くたび</td><td><span class="t-a2">ブラウザ</span> が、<code>comments</code> に、コメントと名前のコピーを保存する</td><td>4章</td></tr>
+          <tr><td>2 コメントを読む</td><td>画面を表示するたび(最も多い)</td><td><span class="t-a2">ブラウザ</span> が、<code>comments</code> だけを1回読む</td><td>4章</td></tr>
+          <tr><td>3 名前を変える</td><td>会員が名前を変えたとき(まれ)</td><td><span class="t-a2">ブラウザ</span> が <code>members</code> を書き換え、<span class="t-a5">Cloud Functions</span> が <code>comments</code> のコピーを書き換える</td><td>5章、6章</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>RDB(Rails)との対応</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>RDB(Rails)でしていたこと</th><th>Firestore でのやり方</th><th>章</th></tr></thead>
+        <tbody>
+          <tr><td>テーブル、行、列</td><td>コレクション、ドキュメント、フィールド</td><td>2章</td></tr>
+          <tr><td>外部キー <code>member_id</code></td><td>会員の ID を入れたフィールド <code>memberId</code></td><td>2章</td></tr>
+          <tr><td>JOIN や <code>includes(:member)</code> で、名前を取り出す</td><td>2回に分けて読む。または、書くときに名前をコピーしておく(非正規化)</td><td>3章、4章</td></tr>
+          <tr><td>名前は1か所だけ(正規化)。変更は1行の UPDATE で済む</td><td>コピーも、すべて書き換える</td><td>5章</td></tr>
+          <tr><td>モデルのコールバック(<code>after_update_commit</code>)</td><td>Cloud Functions for Firebase</td><td>6章</td></tr>
+          <tr><td><code>counter_cache</code></td><td>同じ考え方の非正規化</td><td>4章</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Firestore だけでなく、JOIN を持たない多くの NoSQL のデータベースで、同じ考え方を使います(<a href="firebase-tech-selection.html#rails">技術選定のノート</a>の6章)。</p>
+
+    <h3>このプロジェクトでは</h3>
+    <p><a href="../architecture.md">architecture.md</a> のとおり、このプロジェクトでは、データを原則 PostgreSQL に置き、記事へのコメントとリアクションだけを Firestore に置く予定です(<a href="../roadmap.md">roadmap.md</a> のフェーズ4)。フェーズ4の仕様書では、たとえば「コメントに会員の名前をコピーするか」を、7章の3つの問いで決められます。</p>
+
+    <h3>このノートで扱わなかったこと</h3>
+    <ul>
+      <li>コピーの値を、ブラウザが偽って書き込めないようにする設定(Firestore セキュリティルール)</li>
+      <li>1つのドキュメントの中に、配列や入れ子でデータを持つ方法と、サブコレクション</li>
+      <li>件数や合計を保存しておく方法(<a href="firebase-tech-selection.html#rails">技術選定のノート</a>の6章「集計が苦手とは」)</li>
+      <li>複数の書き込みを、まとめて成功させるか、まとめて失敗させる仕組み(トランザクション、バッチ書き込み)</li>
+    </ul>
+
+    <h3>確認していないことと、簡略化したところ</h3>
+    <ul>
+      <li>6章の時間差(数秒程度)は、確認していません。確認するには、名前を書き換えた時刻と、Cloud Functions のログに出る実行の時刻を比べます。</li>
+      <li>図7と図8では、Cloud Firestore が Cloud Functions に直接知らせるように描きました。実際には、間に Eventarc(Google Cloud の、イベントを届ける製品)が入ります。</li>
+      <li>コードでは、import と初期化を省きました。また、4章のコードでは、ブラウザが、ログイン中の会員の名前をすでに持っているものとしました。</li>
+    </ul>
+  </section>
+
+  <section id="check">
+    <h2><span class="num">9</span>確認用の問い</h2>
+    <ol class="check">
+      <li>RDB で、会員が名前を変えても、古い名前が残らないのはなぜですか。<span class="hint">1章の正規化です。</span></li>
+      <li>Firestore で、名前つきのコメントの一覧を表示する2つの方法は何ですか。それぞれの損は何ですか。<span class="hint">3章(2回に分けて読む)と、4章・5章(コピーしておく)です。</span></li>
+      <li>名前をコピーした後に、会員が名前を変えると、何が起きますか。どう対応しますか。<span class="hint">5章の図6とコードです。</span></li>
+      <li>コピーの書き換えを、ブラウザではなく Cloud Functions for Firebase に任せるのはなぜですか。<span class="hint">6章の「Cloud Functions に任せる理由」です。</span></li>
+      <li>会員の「最終ログイン日時」を、コメントにコピーしないのはなぜですか。<span class="hint">7章の表です。</span></li>
+    </ol>
+  </section>
+</main>
+</body>
+</html>

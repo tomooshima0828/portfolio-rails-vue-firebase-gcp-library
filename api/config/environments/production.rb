@@ -1,4 +1,7 @@
 require "active_support/core_ext/integer/time"
+# lib/cloud_logging は自動読み込み(autoload)の対象から外しているため、require で読み込む
+require_relative "../../lib/cloud_logging/json_formatter"
+require_relative "../../lib/cloud_logging/error_subscriber"
 
 Rails.application.configure do
   # Settings specified here will take precedence over those in config/application.rb.
@@ -32,7 +35,15 @@ Rails.application.configure do
 
   # Log to STDOUT with the current request id as a default log tag.
   config.log_tags = [ :request_id ]
-  config.logger   = ActiveSupport::TaggedLogging.logger(STDOUT)
+  # 1回のログを、Cloud Logging が読める1行の JSON にする(仕様書 034)。
+  # 書式を設定した logger を作ってから TaggedLogging で包む。包んだ後に書式を差し替えると、
+  # 書式のクラスで current_tags が使えず、request_id が入らない
+  config.logger = ActiveSupport::TaggedLogging.new(
+    ActiveSupport::Logger.new(STDOUT).tap { |logger| logger.formatter = CloudLogging::JsonFormatter.new }
+  )
+
+  # 処理されなかった例外を、Error Reporting が読める1行の JSON にして STDOUT に書く(仕様書 034)
+  Rails.error.subscribe(CloudLogging::ErrorSubscriber.new)
 
   # Change to "debug" to log everything (including potentially personally-identifiable information!).
   config.log_level = ENV.fetch("RAILS_LOG_LEVEL", "info")

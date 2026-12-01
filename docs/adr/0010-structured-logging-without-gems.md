@@ -32,7 +32,7 @@ Issue #34 で、本番の Rails のログを Cloud Logging で探しやすくし
 | | 【自前の formatter】 | 【lograge】 |
 |---|---|---|
 | 1回のリクエストのログ | 複数行(リクエスト ID でまとめて見る) | 1行 |
-| リクエスト以外のログ(`Rails.logger.info` で書いたもの、ジョブ `migrate` のログ) | JSON になる | 普通の文字列のまま。JSON にするには、別に formatter が必要 |
+| リクエスト以外のログ(`Rails.logger.info` で書いたもの) | JSON になる | 普通の文字列のまま。JSON にするには、別に formatter が必要 |
 | 足す gem | なし | `lograge` |
 | 書くコード | formatter のクラス1つ(30行程度の見込み) | `lograge` の設定 |
 
@@ -63,8 +63,8 @@ Issue #34 で、本番の Rails のログを Cloud Logging で探しやすくし
 
 ### 判断1
 
-- **【lograge】を入れても、formatter は必要になる**。`lograge` がまとめるのは、リクエストのログだけである。`api/app/controllers/concerns/firebase_authenticatable.rb` の「401 を返します」のように、`Rails.logger` で書いたログや、ジョブ `migrate` のログは、普通の文字列のまま残る。すべてのログを重大度で絞り込めるようにするには、【lograge】を選んでも、1行の JSON を書く formatter を別に用意することになる。
-- **【自前の formatter】は、それだけで、すべてのログを JSON にできる**。Rails が書くログは、どれも formatter を通るためである。リクエスト ID は、Rails の `TaggedLogging` がタグとして付けた値を、formatter が取り出して `request_id` の項目に入れる。
+- **【lograge】を入れても、formatter は必要になる**。`lograge` がまとめるのは、リクエストのログだけである。`api/app/controllers/concerns/firebase_authenticatable.rb` の「401 を返します」のように、`Rails.logger` で書いたログは、普通の文字列のまま残る。すべてのログを重大度で絞り込めるようにするには、【lograge】を選んでも、1行の JSON を書く formatter を別に用意することになる。
+- **【自前の formatter】は、それだけで、logger を通るすべてのログを JSON にできる**。logger を通るログは、どれも formatter を通るためである。リクエスト ID は、Rails の `TaggedLogging` がタグとして付けた値を、formatter が取り出して `request_id` の項目に入れる。
 - **オーナーが全行を理解できる**。[principles.md](../principles.md) の方針どおり、実装の理解を優先する。formatter は30行程度の見込みで、入力(重大度、時刻、メッセージ、タグ)と出力(1行の JSON)が決まっているため、RSpec で確認できる。
 - **1回のリクエストのログが複数行になる損は小さい**。リクエスト ID で絞り込めば、1回分のログがそろう。ログの量は、1行にまとめた場合より多くなるが、今のアクセス数では問題にならない見込みである。
 
@@ -85,3 +85,7 @@ Issue #34 で、本番の Rails のログを Cloud Logging で探しやすくし
 - 1回のリクエストのログが多すぎて、ログ エクスプローラで読みにくくなったとき、または Cloud Logging の料金が無料の範囲を超えそうになったとき。判断1の【lograge】を見直す
 - Error Reporting に、同じ例外が2件ずつ数えられたとき。Rails の `ActionDispatch::DebugExceptions` が書く FATAL のログも、エラーとして拾われている可能性がある(仕様書 034 の「同じ例外が2件にならないかを確認する」)
 - Cloud Run 以外の場所(STDOUT が Cloud Logging に届かない場所)で Rails を動かすことになったとき。判断2の【ログ経由】は、Cloud Run が STDOUT を Cloud Logging に送ることを前提にしている
+
+## 訂正
+
+- 2026-12-01:判断1の比較と理由から、「ジョブ `migrate` のログ」を外した。ジョブ `migrate` が表示するマイグレーションの経過(`== CreateArticles: migrating ===` など)は、logger を通らず、Rails が `puts` で STDOUT に直接書く。そのため、【自前の formatter】と【lograge】のどちらでも JSON にならない。判断は変わらない

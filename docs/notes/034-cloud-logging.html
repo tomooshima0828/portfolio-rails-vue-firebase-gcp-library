@@ -213,7 +213,7 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
     <p class="lead">Issue #34 では、本番の Rails のログを探しやすくし、例外を一覧で見られるようにします。このページでは、Rails が書いた1行のログが、どこを通ってどこに届くかを追い、仕様書に出てくる言葉を用語集にまとめます。</p>
     <div class="note">
       <p><strong>ログ</strong>:プログラムが、起きたこと(リクエストを受けた、エラーになった、など)を1行ずつ書き残す記録です。</p>
-      <p><strong>STDOUT(標準出力)</strong>:プログラムが文字を書き出す、決まった出口です。手元で <code>rails server</code> を動かすと、STDOUT に書いた文字がターミナルに表示されます。</p>
+      <p><strong>STDOUT(標準出力)</strong>:プログラムが文字を書き出す、決まった出口です。手元で <code>rails server</code> を動かすと、STDOUT に書いた文字がターミナルに表示されます(詳しくは0章)。</p>
       <p><strong>Cloud Logging</strong>:Google Cloud の、ログを保存して検索する製品です。</p>
       <p><strong>Error Reporting</strong>:Google Cloud の、ログの中からエラーを見つけ、同じエラーを1件にまとめて一覧にする製品です。</p>
       <p><strong>例外</strong>:Ruby のプログラムの実行中に起きた失敗です。<code>raise</code> で起き、誰も処理しないと、Rails は 500 を返します。</p>
@@ -229,6 +229,7 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
     <div class="answer">
       <p>このページで分かること</p>
       <ul>
+        <li>ログがいつ書かれ、どこに出るか。STDOUT とは何か(0章)</li>
         <li>今のログの何が困るのか(1章)</li>
         <li>誰が登場するか(2章)</li>
         <li>ログを書く、例外が起きる、ログを探す、の3つの場面で何が起きるか(3章)</li>
@@ -238,6 +239,61 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
       </ul>
     </div>
   </header>
+
+  <section id="basics">
+    <h2><span class="num">0</span>前提:ログはいつ書かれ、どこに出るか</h2>
+    <p>1章に入る前に、2つのことを確認します。ログがいつ書かれるかと、書かれたログがどこに出るかです。</p>
+
+    <h3>ログが書かれる3つのとき</h3>
+    <p>このアプリで <span class="t-a3">Rails</span> のログが書かれるのは、主に次の3つのときです。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>いつ</th><th>誰が書くか</th><th>例</th></tr></thead>
+        <tbody>
+          <tr><td>① リクエストが来たとき</td><td><span class="t-a3">Rails</span> が自動で書く</td><td><code>Started GET "/api/articles"</code>、<code>Completed 200 OK in 12ms</code></td></tr>
+          <tr><td>② 私たちのコードが書いたとき</td><td><code>Rails.logger.info(...)</code> を呼んだコード</td><td><code>401 を返します: トークンがありません</code>(<a href="../../api/app/controllers/concerns/firebase_authenticatable.rb">firebase_authenticatable.rb</a> の24行目)</td></tr>
+          <tr><td>③ 処理されなかった例外が起きたとき</td><td><span class="t-a3">Rails</span> が自動で書く</td><td><code>NoMethodError (undefined method ...)</code> と、スタックトレース</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>1回のリクエストで、① は3行ほど書かれます。② と ③ は、そのときだけ書かれます。どのログも、Rails の logger(ログを書くオブジェクト)を通って書かれます。</p>
+
+    <h3>STDOUT:OS が、すべてのプログラムに渡す出口</h3>
+    <p>書かれたログは、STDOUT に出ます。STDOUT は Ruby や Rails 固有のものではなく、OS(Linux、macOS、Windows など)が、すべてのプログラムに用意する仕組みです。順に見ます。</p>
+    <p><strong>1. OS が、起動したプログラムに3つの出入口を渡す</strong></p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>名前</th><th>向き</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td>STDIN(標準入力)</td><td>入口</td><td>プログラムが文字を受け取る(例:キーボードからの入力)</td></tr>
+          <tr><td>STDOUT(標準出力)</td><td>出口</td><td>プログラムが通常の結果を書き出す</td></tr>
+          <tr><td>STDERR(標準エラー出力)</td><td>出口</td><td>プログラムがエラーや警告を書き出す</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>この3つをまとめて「標準ストリーム」と呼びます。1970年代の UNIX から使われている仕組みで、どの言語のプログラムでも同じように使えます。Ruby の <code>puts</code>、JavaScript の <code>console.log</code>、Python の <code>print</code> は、どれも STDOUT に書いています。</p>
+
+    <p><strong>2. プログラムは書くだけで、届く先は動かす側が決める</strong></p>
+    <p>プログラムは「どこに届くか」を気にせず、STDOUT に書くだけです。同じ STDOUT でも、届く先は、プログラムを動かす場所によって変わります。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>どこで動かすか</th><th>STDOUT に書いた文字が届く先</th></tr></thead>
+        <tbody>
+          <tr><td>ターミナルで直接</td><td>そのターミナルの画面</td></tr>
+          <tr><td>手元の Docker(<code>docker compose up</code>)</td><td><code>docker compose</code> の画面。<code>docker compose logs api</code> でも見られる</td></tr>
+          <tr><td>本番の <span class="t-a4">Cloud Run</span></td><td><span class="t-a4">Cloud Run</span> が受け取り、<span class="t-a5">Cloud Logging</span> に送る</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><span class="t-a4">Cloud Run</span> は、中で動くのが Rails か Node.js か Python かを知りません。どの言語でも、STDOUT と STDERR に書かれたものは同じように受け取れるので、<span class="t-a5">Cloud Logging</span> に送れます。</p>
+
+    <p><strong>3. このプロジェクトでは</strong></p>
+    <p>本番の <span class="t-a3">Rails</span> は、ログを STDOUT に書くように設定されています(<a href="../../api/config/environments/production.rb">production.rb</a> の <code>TaggedLogging.logger(STDOUT)</code>)。<span class="t-a3">Rails</span> は、ログをファイルに保存したり、<span class="t-a5">Cloud Logging</span> に送ったりはしません。STDOUT に書くだけで、その先は <span class="t-a4">Cloud Run</span> が運びます。</p>
+    <pre><code>① 〜 ③ のどれか → Rails の logger → STDOUT → Cloud Run → Cloud Logging</code></pre>
+    <div class="note here">
+      <p>そのため、Issue #34 で <span class="t-a2">私たちのコード</span> がすることは、「STDOUT に書く直前に、ログを1行の JSON にする」ことだけです。<span class="t-a5">Cloud Logging</span> への送り方を、Rails の側で書く必要はありません。</p>
+    </div>
+  </section>
 
   <section id="why">
     <h2><span class="num">1</span>出発点:今のログの何が困るのか</h2>
@@ -330,7 +386,7 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
     <p>3つの場面に分けます。縦の点線が登場人物で、上から下へ時間が進みます。矢印の色は、矢印を出した側の色です。</p>
     <figure>
       <div class="figbox">
-        <svg class="wide" viewBox="0 0 820 824" role="img" aria-label="3つの場面のシーケンス図。場面1:リクエストを処理するたびに、Rails がメッセージを私たちのコードに渡し、JSON の1行を受け取って STDOUT に書き、Cloud Run が Cloud Logging に送る。場面2:例外が起きると、Rails が例外を私たちのコードに渡し、私たちのコードが STDOUT に書き、Cloud Run が Cloud Logging に送り、Error Reporting が読んでまとめる。場面3:オーナーが Cloud Logging で絞り込み、Error Reporting で一覧を開く">
+        <svg class="wide" viewBox="0 0 820 824" role="img" aria-label="3つの場面のシーケンス図。場面1:リクエストを処理するたびに、Rails がメッセージを私たちのコードに渡し、JSON の1行を受け取って STDOUT に書き、Cloud Run が Cloud Logging に送る。場面2:例外が起きると、Rails が例外を私たちのコードに渡し、私たちのコードが JSON の1行を STDOUT に直接書き、Cloud Run が Cloud Logging に送り、Error Reporting が読んでまとめる。場面3:オーナーが Cloud Logging で絞り込み、Error Reporting で一覧を開く">
           <defs>
             <marker id="f2-a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a1"/></marker>
             <marker id="f2-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a2"/></marker>
@@ -407,18 +463,19 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
           <text x="365" y="397" text-anchor="middle" class="a">例外が起きる</text>
           <line x1="365" y1="430" x2="461" y2="430" class="ln-a3" marker-end="url(#f2-a3)"/>
           <text x="415" y="422" text-anchor="middle" class="a">例外</text>
-          <line x1="465" y1="460" x2="269" y2="460" class="ln-a2" marker-end="url(#f2-a2)"/>
-          <text x="415" y="452" text-anchor="middle" class="a">STDOUT に書く</text>
-          <line x1="265" y1="490" x2="561" y2="490" class="ln-a4" marker-end="url(#f2-a4)"/>
-          <text x="415" y="482" text-anchor="middle" class="a">ログを送る</text>
-          <line x1="565" y1="520" x2="661" y2="520" class="ln-a5" marker-end="url(#f2-a5)"/>
-          <text x="615" y="512" text-anchor="middle" class="a">ログを読む</text>
-          <rect x="619" y="536" width="92" height="26" rx="6" class="bx-a6"/>
-          <text x="665" y="554" text-anchor="middle" class="a">まとめる</text>
-          <line x1="365" y1="580" x2="269" y2="580" class="ln-a3" marker-end="url(#f2-a3)"/>
-          <text x="315" y="572" text-anchor="middle" class="a">500 を返す</text>
-          <line x1="265" y1="610" x2="169" y2="610" class="ln-a4" marker-end="url(#f2-a4)"/>
-          <text x="215" y="602" text-anchor="middle" class="a">500 を返す</text>
+          <line x1="465" y1="474" x2="269" y2="474" class="ln-a2" marker-end="url(#f2-a2)"/>
+          <text x="367" y="448" text-anchor="middle" class="a">JSON の1行を</text>
+          <text x="367" y="466" text-anchor="middle" class="a">STDOUT に直接書く</text>
+          <line x1="265" y1="504" x2="561" y2="504" class="ln-a4" marker-end="url(#f2-a4)"/>
+          <text x="415" y="496" text-anchor="middle" class="a">ログを送る</text>
+          <line x1="565" y1="534" x2="661" y2="534" class="ln-a5" marker-end="url(#f2-a5)"/>
+          <text x="615" y="526" text-anchor="middle" class="a">ログを読む</text>
+          <rect x="619" y="550" width="92" height="26" rx="6" class="bx-a6"/>
+          <text x="665" y="568" text-anchor="middle" class="a">まとめる</text>
+          <line x1="365" y1="592" x2="269" y2="592" class="ln-a3" marker-end="url(#f2-a3)"/>
+          <text x="315" y="584" text-anchor="middle" class="a">500 を返す</text>
+          <line x1="265" y1="622" x2="169" y2="622" class="ln-a4" marker-end="url(#f2-a4)"/>
+          <text x="215" y="614" text-anchor="middle" class="a">500 を返す</text>
 
           <!-- 場面 3 -->
           <line x1="765" y1="674" x2="569" y2="674" class="ln-a1" marker-end="url(#f2-a1)"/>
@@ -553,7 +610,7 @@ jsonPayload: { message: "Completed 200 OK in 12ms", request_id: "3f2a9c1e-…", 
         <thead><tr><th>言葉</th><th>何か</th><th>図のどこか</th></tr></thead>
         <tbody>
           <tr><td>ログ</td><td>プログラムが、起きたことを1行ずつ書き残す記録です。</td><td>全体</td></tr>
-          <tr><td>STDOUT(標準出力)</td><td>プログラムが文字を書き出す、決まった出口です。Cloud Run では、コンテナの STDOUT に書いた文字を、Cloud Run が読み取ります。似たものに、エラー用の出口 STDERR(標準エラー出力)があります。</td><td>場面 1 の 5、場面 2 の 3</td></tr>
+          <tr><td>STDOUT(標準出力)</td><td>プログラムが文字を書き出す、決まった出口です。OS が、どの言語のプログラムにも用意する仕組みです(0章)。Cloud Run では、コンテナの STDOUT に書いた文字を、Cloud Run が読み取ります。似たものに、エラー用の出口 STDERR(標準エラー出力)があります。</td><td>場面 1 の 5、場面 2 の 3</td></tr>
           <tr><td>JSON</td><td><code>{"項目名": 値}</code> の形で、項目と値を並べる書き方です。プログラムどうしでデータを受け渡すときによく使います。</td><td>場面 1 の 4</td></tr>
           <tr><td>構造化ログ</td><td>項目に分けて書いたログです(このプロジェクトでは、1行の JSON)。Issue #34 の本文の「ログを構造化して」は、このことです。</td><td>場面 1 の 4</td></tr>
           <tr><td>重大度(severity)</td><td>ログの深刻さの段階です。Cloud Logging では、DEBUG、INFO、WARNING、ERROR、CRITICAL などがあり、「ERROR 以上」のように絞り込めます。</td><td>場面 1 の 4、場面 3 の 1</td></tr>

@@ -252,10 +252,10 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
 
   <section id="judge1">
     <h2><span class="num">2</span>判断1:1回のリクエストのログを、1行にまとめるか</h2>
-    <p>2つの方法の違いは、<strong>1回のリクエストのログを1行にまとめるかどうか</strong>です。ただし、それより大事な違いが、もう1つあります。Rails が書くログは、リクエストのログだけではありません。図1は、3種類のログが、それぞれの方法でどうなるかを並べたものです。</p>
+    <p>2つの方法の違いは、<strong>1回のリクエストのログを1行にまとめるかどうか</strong>です。ただし、それより大事な違いが、もう1つあります。Rails が書くログは、リクエストのログだけではありません。図1は、2種類のログが、それぞれの方法でどうなるかを並べたものです。</p>
     <figure>
       <div class="figbox">
-        <svg class="mid" viewBox="0 0 760 432" role="img" aria-label="判断1の比較。自前の formatter では、リクエストのログ、コードで書いたログ、ジョブ migrate のログの3種類が、すべて私たちの formatter を通って1行の JSON になる。lograge では、リクエストのログだけが lograge を通って1行の JSON にまとまり、コードで書いたログとジョブ migrate のログは普通の文字列のまま残る">
+        <svg class="mid" viewBox="0 0 760 332" role="img" aria-label="判断1の比較。自前の formatter では、リクエストのログとコードで書いたログの2種類が、どちらも私たちの formatter を通って1行の JSON になる。lograge では、リクエストのログだけが lograge を通って1行の JSON にまとまり、コードで書いたログは普通の文字列のまま残る">
           <defs>
             <marker id="f1-a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a1"/></marker>
             <marker id="f1-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a2"/></marker>
@@ -263,7 +263,7 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
           </defs>
 
           <!-- 【自前の formatter】 -->
-          <rect x="8" y="16" width="744" height="192" rx="12" class="bx-frame"/>
+          <rect x="8" y="16" width="744" height="142" rx="12" class="bx-frame"/>
           <text x="24" y="38" class="b">【自前の formatter】(採用)</text>
 
           <rect x="40" y="50" width="180" height="44" rx="8" class="bx-a3"/>
@@ -272,18 +272,14 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
           <rect x="40" y="100" width="180" height="44" rx="8" class="bx-a3"/>
           <text x="130" y="119" text-anchor="middle" class="b">コードで書いたログ</text>
           <text x="130" y="135" text-anchor="middle" class="s">「401 を返します」など</text>
-          <rect x="40" y="150" width="180" height="44" rx="8" class="bx-a3"/>
-          <text x="130" y="169" text-anchor="middle" class="b">ジョブ migrate のログ</text>
-          <text x="130" y="185" text-anchor="middle" class="s">マイグレーションの経過</text>
 
-          <rect x="280" y="50" width="120" height="144" rx="8" class="bx-a2"/>
-          <text x="340" y="114" text-anchor="middle" class="b">私たちの</text>
-          <text x="340" y="132" text-anchor="middle" class="b">formatter</text>
-          <text x="340" y="152" text-anchor="middle" class="s">全部が通る</text>
+          <rect x="280" y="50" width="120" height="94" rx="8" class="bx-a2"/>
+          <text x="340" y="82" text-anchor="middle" class="b">私たちの</text>
+          <text x="340" y="100" text-anchor="middle" class="b">formatter</text>
+          <text x="340" y="120" text-anchor="middle" class="s">両方が通る</text>
 
           <line x1="220" y1="72" x2="276" y2="72" class="ln-a3" marker-end="url(#f1-a3)"/>
           <line x1="220" y1="122" x2="276" y2="122" class="ln-a3" marker-end="url(#f1-a3)"/>
-          <line x1="220" y1="172" x2="276" y2="172" class="ln-a3" marker-end="url(#f1-a3)"/>
 
           <rect x="470" y="50" width="260" height="44" rx="8" class="bx-a5"/>
           <text x="600" y="69" text-anchor="middle" class="b">1行の JSON</text>
@@ -291,65 +287,53 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
           <rect x="470" y="100" width="260" height="44" rx="8" class="bx-a5"/>
           <text x="600" y="119" text-anchor="middle" class="b">1行の JSON</text>
           <text x="600" y="135" text-anchor="middle" class="s">jsonPayload に入る</text>
-          <rect x="470" y="150" width="260" height="44" rx="8" class="bx-a5"/>
-          <text x="600" y="169" text-anchor="middle" class="b">1行の JSON</text>
-          <text x="600" y="185" text-anchor="middle" class="s">jsonPayload に入る</text>
 
           <line x1="400" y1="72" x2="466" y2="72" class="ln-a2" marker-end="url(#f1-a2)"/>
           <line x1="400" y1="122" x2="466" y2="122" class="ln-a2" marker-end="url(#f1-a2)"/>
-          <line x1="400" y1="172" x2="466" y2="172" class="ln-a2" marker-end="url(#f1-a2)"/>
 
           <!-- 【lograge】 -->
-          <rect x="8" y="226" width="744" height="192" rx="12" class="bx-frame"/>
-          <text x="24" y="248" class="b">【lograge】</text>
+          <rect x="8" y="176" width="744" height="142" rx="12" class="bx-frame"/>
+          <text x="24" y="198" class="b">【lograge】</text>
 
+          <rect x="40" y="210" width="180" height="44" rx="8" class="bx-a3"/>
+          <text x="130" y="229" text-anchor="middle" class="b">リクエストのログ</text>
+          <text x="130" y="245" text-anchor="middle" class="s">Started、Completed など</text>
           <rect x="40" y="260" width="180" height="44" rx="8" class="bx-a3"/>
-          <text x="130" y="279" text-anchor="middle" class="b">リクエストのログ</text>
-          <text x="130" y="295" text-anchor="middle" class="s">Started、Completed など</text>
-          <rect x="40" y="310" width="180" height="44" rx="8" class="bx-a3"/>
-          <text x="130" y="329" text-anchor="middle" class="b">コードで書いたログ</text>
-          <text x="130" y="345" text-anchor="middle" class="s">「401 を返します」など</text>
-          <rect x="40" y="360" width="180" height="44" rx="8" class="bx-a3"/>
-          <text x="130" y="379" text-anchor="middle" class="b">ジョブ migrate のログ</text>
-          <text x="130" y="395" text-anchor="middle" class="s">マイグレーションの経過</text>
+          <text x="130" y="279" text-anchor="middle" class="b">コードで書いたログ</text>
+          <text x="130" y="295" text-anchor="middle" class="s">「401 を返します」など</text>
 
-          <rect x="280" y="260" width="120" height="44" rx="8" class="bx-a1"/>
-          <text x="340" y="279" text-anchor="middle" class="b">lograge</text>
-          <text x="340" y="295" text-anchor="middle" class="s">リクエストだけ</text>
+          <rect x="280" y="210" width="120" height="44" rx="8" class="bx-a1"/>
+          <text x="340" y="229" text-anchor="middle" class="b">lograge</text>
+          <text x="340" y="245" text-anchor="middle" class="s">リクエストだけ</text>
 
-          <line x1="220" y1="282" x2="276" y2="282" class="ln-a3" marker-end="url(#f1-a3)"/>
-          <line x1="400" y1="282" x2="466" y2="282" class="ln-a1" marker-end="url(#f1-a1)"/>
-          <line x1="220" y1="332" x2="466" y2="332" class="ln-a3" marker-end="url(#f1-a3)"/>
-          <text x="343" y="324" text-anchor="middle" class="s">何も通らない</text>
-          <line x1="220" y1="382" x2="466" y2="382" class="ln-a3" marker-end="url(#f1-a3)"/>
-          <text x="343" y="374" text-anchor="middle" class="s">何も通らない</text>
+          <line x1="220" y1="232" x2="276" y2="232" class="ln-a3" marker-end="url(#f1-a3)"/>
+          <line x1="400" y1="232" x2="466" y2="232" class="ln-a1" marker-end="url(#f1-a1)"/>
+          <line x1="220" y1="282" x2="466" y2="282" class="ln-a3" marker-end="url(#f1-a3)"/>
+          <text x="343" y="274" text-anchor="middle" class="s">何も通らない</text>
 
-          <rect x="470" y="260" width="260" height="44" rx="8" class="bx-a5"/>
-          <text x="600" y="279" text-anchor="middle" class="b">1行の JSON(まとめた1行)</text>
-          <text x="600" y="295" text-anchor="middle" class="s">jsonPayload に入る</text>
-          <rect x="470" y="310" width="260" height="44" rx="8" class="bx-frame"/>
-          <text x="600" y="329" text-anchor="middle" class="b">普通の文字列のまま</text>
-          <text x="600" y="345" text-anchor="middle" class="s">textPayload に入る</text>
-          <rect x="470" y="360" width="260" height="44" rx="8" class="bx-frame"/>
-          <text x="600" y="379" text-anchor="middle" class="b">普通の文字列のまま</text>
-          <text x="600" y="395" text-anchor="middle" class="s">textPayload に入る</text>
+          <rect x="470" y="210" width="260" height="44" rx="8" class="bx-a5"/>
+          <text x="600" y="229" text-anchor="middle" class="b">1行の JSON(まとめた1行)</text>
+          <text x="600" y="245" text-anchor="middle" class="s">jsonPayload に入る</text>
+          <rect x="470" y="260" width="260" height="44" rx="8" class="bx-frame"/>
+          <text x="600" y="279" text-anchor="middle" class="b">普通の文字列のまま</text>
+          <text x="600" y="295" text-anchor="middle" class="s">textPayload に入る</text>
         </svg>
       </div>
-      <figcaption>図1:左の3つは、<span class="t-a3">Rails</span> が書くログの種類です。右の箱は、Cloud Logging に保存されたときの形です。【lograge】では、下の2種類のログが、JSON にならずに残ります(破線の箱)。</figcaption>
+      <figcaption>図1:左の2つは、<span class="t-a3">Rails</span> が書くログの種類です。右の箱は、Cloud Logging に保存されたときの形です。【lograge】では、コードで書いたログが、JSON にならずに残ります(破線の箱)。</figcaption>
     </figure>
 
-    <h3>3種類のログ</h3>
+    <h3>2種類のログ</h3>
     <ul>
       <li><strong>リクエストのログ</strong>:Rails が、リクエストを受けるたびに自動で書くログです。1回のリクエストで「Started GET …」「Processing by …」「Completed 200 OK …」の数行になります。</li>
       <li><strong>コードで書いたログ</strong>:私たちのコードが <code>Rails.logger.info</code> などで書くログです。例:<code>api/app/controllers/concerns/firebase_authenticatable.rb</code> の「401 を返します」。</li>
-      <li><strong>ジョブ <code>migrate</code> のログ</strong>:Cloud Run のジョブ <code>migrate</code> が、マイグレーションを実行するときに書くログです。リクエストを受けないので、リクエストのログはありません。</li>
     </ul>
+    <p class="note">ジョブ <code>migrate</code> が表示するマイグレーションの経過(<code>== CreateArticles: migrating ===</code> など)は、logger を通らず、Rails が <code>puts</code> で STDOUT に直接書きます。そのため、どちらの方法でも JSON にはなりません。</p>
 
     <h3>【自前の formatter】を選ぶ理由</h3>
     <p>結論から言うと、<strong>【lograge】を選んでも formatter は必要になり、それなら formatter だけで足りる</strong>からです。理由は3つあります。</p>
     <ol class="flow">
-      <li><strong>【lograge】がまとめるのは、リクエストのログだけ。</strong>図1の下の段のとおり、コードで書いたログと、ジョブ <code>migrate</code> のログは、普通の文字列のまま残ります。これらも重大度で絞り込めるようにするには、【lograge】とは別に、formatter が必要です。</li>
-      <li><strong>formatter は、すべてのログを通す。</strong>Rails が書くログは、種類にかかわらず、logger の formatter を通ります(図1の上の段)。そのため、formatter を1つ書けば、3種類すべてが1行の JSON になります。</li>
+      <li><strong>【lograge】がまとめるのは、リクエストのログだけ。</strong>図1の下の段のとおり、コードで書いたログは、普通の文字列のまま残ります。これも重大度で絞り込めるようにするには、【lograge】とは別に、formatter が必要です。</li>
+      <li><strong>formatter は、logger を通るすべてのログを通す。</strong>logger を通るログは、種類にかかわらず、formatter を通ります(図1の上の段)。そのため、formatter を1つ書けば、2種類とも1行の JSON になります。</li>
       <li><strong>損は小さい。</strong>1回のリクエストのログは、1行にまとまらず、数行になります。ただし、どの行にも同じリクエスト ID が入るので、リクエスト ID で絞り込めば、1回分のログがそろいます。</li>
     </ol>
     <p>つまり、得は「gem を足さず、30行程度のクラス1つで、すべてのログを JSON にできる」こと、損は「1回のリクエストのログが数行になる」ことです。クラスが小さく、入力と出力が決まっているので、オーナーが全行を理解し、RSpec で確認できます。ADR 0010 の判断1は、このことです。</p>

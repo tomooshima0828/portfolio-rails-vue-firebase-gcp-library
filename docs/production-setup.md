@@ -1192,3 +1192,101 @@ done
 - **Issue #49 で DB を作り直した後に、最大接続数を確認する**:`SHOW max_connections` と `SHOW superuser_reserved_connections` で確認する。25 と 3 でなかった場合は、6.1 の計算をやり直す
 - **自動デプロイは、この設定を上書きしない**:`deploy.yml` は `gcloud run services update` に `--image` だけを渡すので、それ以外の設定は前の版から引き継がれる。#35 の PR のマージの後に確認する
 - **ジョブ `migrate` の設定は変えていない**:ジョブには `RAILS_MAX_THREADS` がないので、接続の上限は 5 本のまま。ジョブの設定を変えるときは、サービスと同じ値にそろえ、6.1 の計算を直す
+
+## 7. ログとエラーの見方(#34)
+
+作業した日:2026-12-03
+
+本番の Rails のログを Cloud Logging で、処理されなかった例外を Error Reporting で見る。この章は、ログとエラーの形、絞り込みの条件、#34 で確認した手順と結果を記載する。仕様は [docs/specs/034-cloud-logging.md](specs/034-cloud-logging.md)、gem を使わない判断は [ADR 0010](adr/0010-structured-logging-without-gems.md)、仕組みの図は [docs/notes/034-cloud-logging.html](notes/034-cloud-logging.html)。
+
+Google Cloud 側の設定は変更しない。Cloud Run は、STDOUT に書かれた行を、何も設定しなくても Cloud Logging に送る。Error Reporting は、Cloud Logging の中から、エラーの形の行を自動で見つける。
+
+### 7.1 ログの形
+
+Rails のログは、1回のログが1行の JSON になる(`api/lib/cloud_logging/json_formatter.rb`)。Cloud Logging は、この1行を `jsonPayload` に入れる。
+
+| JSON の項目 | Cloud Logging での見え方 |
+|---|---|
+| `severity` | ログの重大度(`INFO`、`WARNING`、`ERROR` など)。`jsonPayload` には残らない |
+| `time` | ログの時刻(`timestamp`)。`jsonPayload` には残らない |
+| `message` | `jsonPayload.message` |
+| `request_id` | `jsonPayload.request_id`。リクエストの処理中に書いたログだけに付く |
+
+処理されなかった例外は、Rails のログとは別に、1行の JSON になる(`api/lib/cloud_logging/error_subscriber.rb`)。重大度は `ERROR` で、`@type` に `type.googleapis.com/google.devtools.clouderrorreporting.v1beta1.ReportedErrorEvent` が入る。Error Reporting は、この `@type` を目印に、エラーとして扱う。
+
+### 7.2 ログを見る
+
+コンソールの「ログ エクスプローラー」で、クエリに次の条件を書いて実行する。
+
+```
+resource.type="cloud_run_revision"
+resource.labels.service_name="api"
+```
+
+さらに絞り込むときは、次の条件を足す。
+
+| 見たいもの | 足す条件 |
+|---|---|
+| 1回のリクエストのログ | `jsonPayload.request_id="<リクエスト ID>"` |
+| エラー以上のログ | `severity>=ERROR` |
+| ジョブ `migrate` のログ | 上の2行の代わりに `resource.type="cloud_run_job"` と `resource.labels.job_name="migrate"` |
+
+リクエスト ID は、気になるログ1行を開き、`jsonPayload.request_id` の値をコピーする。
+
+同じ条件は、読み取りだけのコマンドでも使える。
+
+```bash
+P=knowledge-library-prod
+# サービス api の、リクエスト ID が付いたログ(直近10分)
+gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="api" AND jsonPayload.request_id:*' \
+  --project=$P --freshness=10m --limit=6 --format='json(timestamp,severity,jsonPayload)'
+# 1回のリクエストのログ
+gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="api" AND jsonPayload.request_id="<リクエスト ID>"' \
+  --project=$P --freshness=1d --format='json(timestamp,severity,jsonPayload)'
+```
+
+### 7.3 エラーを見る
+
+1. コンソールの「Error Reporting」を開く。処理されなかった例外が、エラーの種類ごとにまとめて表示される
+2. 見たいエラーを開くと、スタックトレースと、発生した回数が表示される
+3. エラーからログを開くと、ログ エクスプローラーに移る。クエリには `error_groups.id="<グループの ID>"` が入り、そのエラーのログだけが表示される
+
+ログ エクスプローラーでは、`message` の中の改行(JSON の中の `\n`)は改行として表示されるので、スタックトレースは1行ずつ読める。
+
+Error Reporting は、サービス `api` のログと、ジョブ `migrate` のログの両方を読む。
+
+### 7.4 確認する
+
+#34 では、PR #51 のマージ後の自動デプロイ(版 `api-00011-d9z`)の後に、次のとおり確認した。結果は [Issue #34 のコメント](https://github.com/tomooshima0828/portfolio-rails-vue-firebase-gcp-library/issues/34#issuecomment-7368442668)にも記録した。
+
+**ログ(AC-5)**:記事の一覧の API を1回呼び、7.2 の1つ目のコマンドでログを読んだ。
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" https://knowledge-library-prod.web.app/api/articles
+```
+
+Rails のログ3行(`Started GET "/api/articles"`、`Processing by Api::ArticlesController#index`、`Completed 200 OK`)が `jsonPayload` に入り、重大度は `INFO` だった。3行とも同じ `request_id` を持ち、その値で絞り込むと、この1回のリクエストのログだけが表示された。
+
+**エラー(AC-6)**:本番の API でわざと例外を起こすと、利用者に影響が出る。そのため、サービス `api` と同じイメージと設定で動くジョブ `migrate` を、引数を差し替えて実行した。`--args` は、この1回の実行だけに効き、ジョブの設定は変わらない。
+
+```bash
+gcloud run jobs execute migrate \
+  --project=knowledge-library-prod \
+  --region=asia-northeast1 \
+  --wait \
+  --args='^@@^./bin/rails@@runner@@begin; raise "AC-6 test error"; rescue => e; Rails.error.report(e, handled: false); end'
+```
+
+- 先頭の `^@@^` は、引数の区切りを `@@` にする gcloud の書き方。Ruby のコードにコンマが入っているため、初めの区切り(コンマ)は使えない
+- 引数は、`./bin/rails`、`runner`、Ruby のコードの3つになる
+- コードは例外を `rescue` で受け止めるので、ジョブは正常終了する(`Container called exit(0).`)
+
+実行 `migrate-g7lsk` で、`@type` が `ReportedErrorEvent` で重大度 `ERROR` の1行が Cloud Logging に入った。Error Reporting には「RuntimeError: AC-6 test error」が1件のエラーとして表示され、スタックトレースもあった。
+
+**画面(AC-7)**:オーナーがブラウザで本番の URL を開き、記事の一覧の表示と、ログインしての記事の投稿ができた。
+
+### 7.5 注意点
+
+- **`Rails.error.report` で試すときは、`handled: false` を付ける**:付けないと `handled: true`(処理済み)として扱われ、エラーの受け手は何も書かない。Error Reporting にも表示されない
+- **同じ例外が2件に数えられないかは、まだ確認していない**:Rails は、処理されなかった例外を、エラーの報告とは別に `FATAL` のログとしても書く(`ActionDispatch::DebugExceptions`)。このログのスタックトレースを Error Reporting が読むと、1回の例外が2件に数えられる。7.4 のジョブはリクエストを通らないので、この確認には使えない。本番のリクエストで初めて例外が起きたときに件数を見て、2件になっていたら、新しい Issue で対処する
+- **logger を通らない出力は JSON にならない**:Puma の起動の行(`* Listening on ...` など)は、logger を通らず STDOUT に直接書かれる。Cloud Logging では `textPayload` に入り、重大度は付かない。ジョブ `migrate` の表の変更の出力(`== CreateMembers: migrated` など)も、`puts` で直接書かれるので JSON にならない。この出力は、3.13 のとおり、ログに見えていない

@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rails のログが Cloud Logging と Error Reporting に届くまで</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=JetBrains+Mono:wght@400&family=Zen+Kaku+Gothic+New:wght@700&display=swap">
+<style>
+/* 学習ノート(layered-tech-explanation スキル)。
+   登場人物の色:
+   a1=利用者・オーナー(人)、a2=私たちのコード(lib/cloud_logging)、a3=Rails、
+   a4=Cloud Run、a5=Cloud Logging、a6=Error Reporting */
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --band: #eaedf3;
+  --ink: #1a2130;
+  --muted: #586275;
+  --line: #d8dde6;
+  --accent: #34459f;
+  --code-bg: #f0f2f7;
+  --a1: #1a2130;  --a1-soft: #eceff4;
+  --a2: #7b3fa6;  --a2-soft: #efe4f6;
+  --a3: #b0303d;  --a3-soft: #f8e2e4;
+  --a4: #3f67a3;  --a4-soft: #e3eaf5;
+  --a5: #0f766e;  --a5-soft: #dcf1ee;
+  --a6: #8a5a14;  --a6-soft: #f6ecd9;
+  --font-display: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --font-body: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11141b; --surface: #191e28; --band: #161a23; --ink: #e5e8ee; --muted: #9ba4b3; --line: #2b3240;
+    --accent: #8f9ef0; --code-bg: #141821;
+    --a1: #e5e8ee;  --a1-soft: #222834;
+    --a2: #c49bf0;  --a2-soft: #2b1f3a;
+    --a3: #ef7480;  --a3-soft: #3a1b21;
+    --a4: #8badde;  --a4-soft: #1a2538;
+    --a5: #4fd1c5;  --a5-soft: #12302d;
+    --a6: #e0b46a;  --a6-soft: #33281a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11141b; --surface: #191e28; --band: #161a23; --ink: #e5e8ee; --muted: #9ba4b3; --line: #2b3240;
+  --accent: #8f9ef0; --code-bg: #141821;
+  --a1: #e5e8ee;  --a1-soft: #222834;
+  --a2: #c49bf0;  --a2-soft: #2b1f3a;
+  --a3: #ef7480;  --a3-soft: #3a1b21;
+  --a4: #8badde;  --a4-soft: #1a2538;
+  --a5: #4fd1c5;  --a5-soft: #12302d;
+  --a6: #e0b46a;  --a6-soft: #33281a;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.85;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 72px;
+}
+main { max-width: 800px; margin: 0 auto; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font-family: var(--font-mono); font-size: .88em; background: var(--code-bg); padding: .1em .35em; border-radius: 4px; }
+p { margin: 0 0 14px; }
+
+/* 冒頭 */
+header.top { padding-top: 56px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: .04em; margin: 0 0 12px; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(28px, 5vw, 40px); line-height: 1.3; margin: 0 0 20px; text-wrap: balance; }
+.lead { font-size: 17px; }
+.answer { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 20px 0 0; }
+.answer p { margin: 0; }
+.answer ul, .answer ol { margin: 6px 0 0; padding-left: 1.2em; display: grid; gap: 2px; }
+.answer + .answer { margin-top: 12px; }
+
+h1, h2, h3 { word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 章 */
+section { padding-top: 52px; }
+h2 { font-family: var(--font-display); font-weight: 700; font-size: 24px; line-height: 1.4; margin: 0 0 16px; text-wrap: balance; display: flex; gap: 12px; align-items: baseline; }
+h2 .num { font-family: var(--font-mono); font-size: 22px; font-weight: 700; }
+h3 { font-family: var(--font-display); font-weight: 700; font-size: 17px; margin: 26px 0 8px; line-height: 1.5; text-wrap: balance; }
+
+/* 本文の中の登場人物の名前(図と同じ色) */
+.t-a1 { color: var(--a1); font-weight: 700; }
+.t-a2 { color: var(--a2); font-weight: 700; }
+.t-a3 { color: var(--a3); font-weight: 700; }
+.t-a4 { color: var(--a4); font-weight: 700; }
+.t-a5 { color: var(--a5); font-weight: 700; }
+.t-a6 { color: var(--a6); font-weight: 700; }
+
+/* 登場人物のカード */
+.cast { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 18px 0 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; padding: 12px 14px; min-width: 0; font-size: 14.5px; line-height: 1.75; }
+.card p { margin: 0; }
+.card .who { font-weight: 700; display: block; }
+.card .kind { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+.card.a1 { border-left-color: var(--a1); }
+.card.a2 { border-left-color: var(--a2); }
+.card.a3 { border-left-color: var(--a3); }
+.card.a4 { border-left-color: var(--a4); }
+.card.a5 { border-left-color: var(--a5); }
+.card.a6 { border-left-color: var(--a6); }
+
+/* 図 */
+figure { margin: 18px 0 8px; }
+.figbox { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto; }
+.figbox svg { display: block; width: 100%; height: auto; }
+.figbox svg.wide { min-width: 700px; }
+.figbox svg.mid { min-width: 620px; }
+figcaption { font-size: 13.5px; color: var(--muted); margin: 8px 2px 0; line-height: 1.7; }
+
+/* 図の中。色はすべて CSS 変数で指定する(SVG に色を直接書かない) */
+svg text { font-family: var(--font-body); fill: var(--ink); font-size: 13px; }
+svg .s { font-size: 11.5px; fill: var(--muted); }
+svg .a { font-size: 12px; }
+svg .m { font-family: var(--font-mono); font-size: 11.5px; fill: var(--muted); }
+svg .b { font-weight: 700; }
+svg .scene { font-weight: 700; font-size: 13px; }
+svg .lab-here { fill: var(--a2); font-weight: 700; font-size: 11.5px; }
+svg .bx-frame { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 6 4; }
+svg .bx-a1 { fill: var(--surface); stroke: var(--a1); stroke-width: 1.5; }
+svg .bx-a2 { fill: var(--a2-soft); stroke: var(--a2); stroke-width: 1.5; }
+svg .bx-a3 { fill: var(--a3-soft); stroke: var(--a3); stroke-width: 1.5; }
+svg .bx-a4 { fill: var(--a4-soft); stroke: var(--a4); stroke-width: 1.5; }
+svg .bx-a5 { fill: var(--a5-soft); stroke: var(--a5); stroke-width: 1.5; }
+svg .bx-a6 { fill: var(--a6-soft); stroke: var(--a6); stroke-width: 1.5; }
+svg .band { fill: var(--band); }
+svg .band-here { fill: var(--a2-soft); }
+svg .life { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 4; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .ln-a1 { stroke: var(--a1); stroke-width: 1.6; fill: none; }
+svg .ln-a2 { stroke: var(--a2); stroke-width: 1.8; fill: none; }
+svg .ln-a3 { stroke: var(--a3); stroke-width: 1.8; fill: none; }
+svg .ln-a4 { stroke: var(--a4); stroke-width: 1.8; fill: none; }
+svg .ln-a5 { stroke: var(--a5); stroke-width: 1.8; fill: none; }
+svg .ln-a6 { stroke: var(--a6); stroke-width: 1.8; fill: none; }
+svg .dash { stroke-dasharray: 6 4; }
+svg .mk { fill: var(--muted); }
+svg .mk-a1 { fill: var(--a1); }
+svg .mk-a2 { fill: var(--a2); }
+svg .mk-a3 { fill: var(--a3); }
+svg .mk-a4 { fill: var(--a4); }
+svg .mk-a5 { fill: var(--a5); }
+svg .mk-a6 { fill: var(--a6); }
+
+/* 手順 */
+.scene-h { display: flex; gap: 10px; align-items: baseline; }
+.scene-h .tag { font-family: var(--font-mono); font-size: 12px; color: var(--muted); font-weight: 400; }
+ol.flow { margin: 0 0 6px; padding-left: 1.4em; display: grid; gap: 4px; }
+ol.flow li { padding-left: 4px; }
+
+/* 注記。.here は「今ここ」の注記 */
+.note { border-left: 3px solid var(--accent); background: var(--surface); padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 14.5px; line-height: 1.75; margin: 12px 0 16px; }
+.note p:last-child { margin-bottom: 0; }
+.note ul { margin: 4px 0 0; padding-left: 1.2em; }
+.note.here { border-left-color: var(--a2); }
+
+/* 表。tr.now は「今ここ」の行 */
+.tablewrap { overflow-x: auto; margin: 12px 0 16px; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; line-height: 1.6; }
+th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+th { font-family: var(--font-display); font-size: 13px; color: var(--muted); font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
+tr.now td { background: var(--a2-soft); }
+td.step { font-family: var(--font-mono); font-weight: 700; white-space: nowrap; }
+.story td:nth-child(2) { min-width: 15em; }
+table.terms td:first-child { min-width: 9em; font-weight: 700; }
+table.terms td:last-child { font-size: 13px; color: var(--muted); min-width: 7em; }
+table.terms code { overflow-wrap: anywhere; word-break: break-all; }
+
+/* 居場所のバッジ(中心のものが、その時点でどこにあるか) */
+.loc { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 12.5px; font-weight: 700; line-height: 1.7; margin: 1px 2px 1px 0; white-space: nowrap; border: 1px solid currentColor; }
+.loc.a2 { color: var(--a2); background: var(--a2-soft); }
+.loc.a3 { color: var(--a3); background: var(--a3-soft); }
+.loc.a4 { color: var(--a4); background: var(--a4-soft); }
+.loc.a5 { color: var(--a5); background: var(--a5-soft); }
+.loc.a6 { color: var(--a6); background: var(--a6-soft); }
+.loc.none { color: var(--muted); background: transparent; border-style: dashed; }
+
+/* コード */
+pre { background: var(--code-bg); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-family: var(--font-mono); font-size: 13px; line-height: 1.7; margin: 12px 0 16px; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre .c { color: var(--accent); }
+code, pre { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+/* 確認用の問い */
+ol.check { padding-left: 1.4em; display: grid; gap: 8px; }
+ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
+
+@media (max-width: 640px) {
+  .cast { grid-template-columns: minmax(0, 1fr); }
+  h2 { font-size: 21px; }
+  h2 .num { font-size: 19px; }
+}
+</style>
+</head>
+<body>
+
+<main>
+  <header class="top">
+    <p class="eyebrow">Issue #34 · 学習メモ</p>
+    <h1>Rails のログが Cloud Logging と Error Reporting に届くまで</h1>
+    <p class="lead">Issue #34 では、本番の Rails のログを探しやすくし、例外を一覧で見られるようにします。このページでは、Rails が書いた1行のログが、どこを通ってどこに届くかを追い、仕様書に出てくる言葉を用語集にまとめます。</p>
+    <div class="note">
+      <p><strong>ログ</strong>:プログラムが、起きたこと(リクエストを受けた、エラーになった、など)を1行ずつ書き残す記録です。</p>
+      <p><strong>STDOUT(標準出力)</strong>:プログラムが文字を書き出す、決まった出口です。手元で <code>rails server</code> を動かすと、STDOUT に書いた文字がターミナルに表示されます(詳しくは0章)。</p>
+      <p><strong>Cloud Logging</strong>:Google Cloud の、ログを保存して検索する製品です。</p>
+      <p><strong>Error Reporting</strong>:Google Cloud の、ログの中からエラーを見つけ、同じエラーを1件にまとめて一覧にする製品です。</p>
+      <p><strong>例外</strong>:Ruby のプログラムの実行中に起きた失敗です。<code>raise</code> で起き、誰も処理しないと、Rails は 500 を返します。</p>
+    </div>
+    <div class="answer">
+      <p><strong>要点</strong></p>
+      <ol>
+        <li>Rails が STDOUT に書いた1行を、Cloud Run が読み取り、Cloud Logging が1件のログとして保存します。</li>
+        <li>その1行を JSON にすると、Cloud Logging は重大度(severity)やリクエスト ID を項目として扱い、絞り込めるようになります。</li>
+        <li>JSON に <code>@type</code>(ReportedErrorEvent)を付けた1行は、Error Reporting がエラーとして一覧にします。私たちが書くのは、この「1行の JSON を作る」部分だけです。</li>
+      </ol>
+    </div>
+    <div class="answer">
+      <p>このページで分かること</p>
+      <ul>
+        <li>ログがいつ書かれ、どこに出るか。STDOUT とは何か(0章)</li>
+        <li>今のログの何が困るのか(1章)</li>
+        <li>誰が登場するか(2章)</li>
+        <li>ログを書く、例外が起きる、ログを探す、の3つの場面で何が起きるか(3章)</li>
+        <li>1行のログが、どこにあり、どう形を変えるか。JSON にする理由と、<code>@type</code> を付ける理由(4章)</li>
+        <li>仕様書に出てくる言葉の意味(5章:用語集)</li>
+        <li>仕様書の手順と完了条件との対応(6章)</li>
+      </ul>
+    </div>
+  </header>
+
+  <section id="basics">
+    <h2><span class="num">0</span>前提:ログはいつ書かれ、どこに出るか</h2>
+    <p>1章に入る前に、2つのことを確認します。ログがいつ書かれるかと、書かれたログがどこに出るかです。</p>
+
+    <h3>ログが書かれる3つのとき</h3>
+    <p>このアプリで <span class="t-a3">Rails</span> のログが書かれるのは、主に次の3つのときです。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>いつ</th><th>誰が書くか</th><th>例</th></tr></thead>
+        <tbody>
+          <tr><td>① リクエストが来たとき</td><td><span class="t-a3">Rails</span> が自動で書く</td><td><code>Started GET "/api/articles"</code>、<code>Completed 200 OK in 12ms</code></td></tr>
+          <tr><td>② 私たちのコードが書いたとき</td><td><code>Rails.logger.info(...)</code> を呼んだコード</td><td><code>401 を返します: トークンがありません</code>(<a href="../../api/app/controllers/concerns/firebase_authenticatable.rb">firebase_authenticatable.rb</a> の24行目)</td></tr>
+          <tr><td>③ 処理されなかった例外が起きたとき</td><td><span class="t-a3">Rails</span> が自動で書く</td><td><code>NoMethodError (undefined method ...)</code> と、スタックトレース</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>1回のリクエストで、① は3行ほど書かれます。② と ③ は、そのときだけ書かれます。どのログも、Rails の logger(ログを書くオブジェクト)を通って書かれます。</p>
+
+    <h3>STDOUT:OS が、すべてのプログラムに渡す出口</h3>
+    <p>書かれたログは、STDOUT に出ます。STDOUT は Ruby や Rails 固有のものではなく、OS(Linux、macOS、Windows など)が、すべてのプログラムに用意する仕組みです。順に見ます。</p>
+    <p><strong>1. OS が、起動したプログラムに3つの出入口を渡す</strong></p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>名前</th><th>向き</th><th>用途</th></tr></thead>
+        <tbody>
+          <tr><td>STDIN(標準入力)</td><td>入口</td><td>プログラムが文字を受け取る(例:キーボードからの入力)</td></tr>
+          <tr><td>STDOUT(標準出力)</td><td>出口</td><td>プログラムが通常の結果を書き出す</td></tr>
+          <tr><td>STDERR(標準エラー出力)</td><td>出口</td><td>プログラムがエラーや警告を書き出す</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>この3つをまとめて「標準ストリーム」と呼びます。1970年代の UNIX から使われている仕組みで、どの言語のプログラムでも同じように使えます。Ruby の <code>puts</code>、JavaScript の <code>console.log</code>、Python の <code>print</code> は、どれも STDOUT に書いています。</p>
+
+    <p><strong>2. プログラムは書くだけで、届く先は動かす側が決める</strong></p>
+    <p>プログラムは「どこに届くか」を気にせず、STDOUT に書くだけです。同じ STDOUT でも、届く先は、プログラムを動かす場所によって変わります。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>どこで動かすか</th><th>STDOUT に書いた文字が届く先</th></tr></thead>
+        <tbody>
+          <tr><td>ターミナルで直接</td><td>そのターミナルの画面</td></tr>
+          <tr><td>手元の Docker(<code>docker compose up</code>)</td><td><code>docker compose</code> の画面。<code>docker compose logs api</code> でも見られる</td></tr>
+          <tr><td>本番の <span class="t-a4">Cloud Run</span></td><td><span class="t-a4">Cloud Run</span> が受け取り、<span class="t-a5">Cloud Logging</span> に送る</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p><span class="t-a4">Cloud Run</span> は、中で動くのが Rails か Node.js か Python かを知りません。どの言語でも、STDOUT と STDERR に書かれたものは同じように受け取れるので、<span class="t-a5">Cloud Logging</span> に送れます。</p>
+
+    <p><strong>3. このプロジェクトでは</strong></p>
+    <p>本番の <span class="t-a3">Rails</span> は、ログを STDOUT に書くように設定されています(<a href="../../api/config/environments/production.rb">production.rb</a> の <code>TaggedLogging.logger(STDOUT)</code>)。<span class="t-a3">Rails</span> は、ログをファイルに保存したり、<span class="t-a5">Cloud Logging</span> に送ったりはしません。STDOUT に書くだけで、その先は <span class="t-a4">Cloud Run</span> が運びます。</p>
+    <pre><code>① 〜 ③ のどれか → Rails の logger → STDOUT → Cloud Run → Cloud Logging</code></pre>
+    <div class="note here">
+      <p>そのため、Issue #34 で <span class="t-a2">私たちのコード</span> がすることは、「STDOUT に書く直前に、ログを1行の JSON にする」ことだけです。<span class="t-a5">Cloud Logging</span> への送り方を、Rails の側で書く必要はありません。</p>
+    </div>
+  </section>
+
+  <section id="why">
+    <h2><span class="num">1</span>出発点:今のログの何が困るのか</h2>
+    <p>本番で「記事が投稿できない」と言われたとき、オーナーは、そのときの Rails のログを探して原因を調べます。今の Rails は、ログを普通の文字列で STDOUT に書いています。例:<code>[3f2a…] Completed 500 Internal Server Error in 12ms</code></p>
+    <p>Cloud Logging は、普通の文字列を「ただの文字」として保存します。そのため、次の3つができません。</p>
+    <ol class="flow">
+      <li><strong>重大度で絞り込めない</strong>。文字列の中の「500」や「Error」は、Cloud Logging にとっては文字の一部です。「エラー以上のログだけ」に絞り込めません。</li>
+      <li><strong>リクエスト ID で絞り込みにくい</strong>。リクエスト ID(先頭の <code>3f2a…</code>)も文字の一部なので、文字列の検索で探すしかありません。</li>
+      <li><strong>例外の一覧がない</strong>。同じ例外が100回起きても、100件のログが並ぶだけで、「どの例外が、何回起きたか」が分かりません。</li>
+    </ol>
+    <p>そこで、Rails が書く1行を、Cloud Logging と Error Reporting が読める形(1行の JSON)に変えます。</p>
+  </section>
+
+  <section id="cast">
+    <h2><span class="num">2</span>登場人物</h2>
+    <p>人が2人、Google Cloud の中に4つです。色は、このページの図と本文で共通です。</p>
+    <figure>
+      <div class="figbox">
+        <svg class="mid" viewBox="0 0 760 340" role="img" aria-label="配置図。利用者が Cloud Run にリクエストを送り、Cloud Run がサービス api のコンテナの中の Rails に渡す。Rails は私たちのコードとログや例外を受け渡しする。コンテナは STDOUT に書き、Cloud Run がそれを Cloud Logging に送る。Error Reporting は Cloud Logging のログを読む。オーナーは Cloud Logging で検索し、Error Reporting で一覧を見る">
+          <defs>
+            <marker id="f1-mk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk"/></marker>
+          </defs>
+
+          <rect x="16" y="72" width="96" height="60" rx="8" class="bx-a1"/>
+          <text x="64" y="98" text-anchor="middle" class="b">利用者</text>
+          <text x="64" y="118" text-anchor="middle" class="s">ブラウザ</text>
+
+          <rect x="16" y="222" width="96" height="60" rx="8" class="bx-a1"/>
+          <text x="64" y="248" text-anchor="middle" class="b">オーナー</text>
+          <text x="64" y="268" text-anchor="middle" class="s">コンソール</text>
+
+          <rect x="140" y="16" width="604" height="308" rx="12" class="bx-frame"/>
+          <text x="156" y="38" class="s">Google Cloud(プロジェクト knowledge-library-prod)</text>
+
+          <rect x="176" y="72" width="116" height="60" rx="8" class="bx-a4"/>
+          <text x="234" y="98" text-anchor="middle" class="b">Cloud Run</text>
+          <text x="234" y="118" text-anchor="middle" class="s">コンテナを動かす</text>
+
+          <rect x="350" y="52" width="386" height="100" rx="10" class="bx-frame"/>
+          <text x="364" y="72" class="s">サービス api のコンテナ</text>
+          <rect x="364" y="84" width="140" height="56" rx="8" class="bx-a3"/>
+          <text x="434" y="106" text-anchor="middle" class="b">Rails</text>
+          <text x="434" y="126" text-anchor="middle" class="s">ログと例外を渡す</text>
+          <rect x="570" y="84" width="152" height="56" rx="8" class="bx-a2"/>
+          <text x="646" y="106" text-anchor="middle" class="b">私たちのコード</text>
+          <text x="646" y="126" text-anchor="middle" class="m">lib/cloud_logging</text>
+
+          <rect x="176" y="222" width="140" height="60" rx="8" class="bx-a5"/>
+          <text x="246" y="248" text-anchor="middle" class="b">Cloud Logging</text>
+          <text x="246" y="268" text-anchor="middle" class="s">ログを保存・検索</text>
+
+          <rect x="440" y="222" width="170" height="60" rx="8" class="bx-a6"/>
+          <text x="525" y="248" text-anchor="middle" class="b">Error Reporting</text>
+          <text x="525" y="268" text-anchor="middle" class="s">エラーをまとめる</text>
+
+          <line x1="112" y1="96" x2="172" y2="96" class="ln" marker-start="url(#f1-mk)" marker-end="url(#f1-mk)"/>
+          <text x="142" y="88" text-anchor="middle" class="s">リクエスト</text>
+          <line x1="292" y1="96" x2="360" y2="96" class="ln" marker-end="url(#f1-mk)"/>
+          <text x="326" y="88" text-anchor="middle" class="s">リクエスト</text>
+          <line x1="350" y1="124" x2="296" y2="124" class="ln" marker-end="url(#f1-mk)"/>
+          <text x="323" y="140" text-anchor="middle" class="m">STDOUT</text>
+          <line x1="504" y1="112" x2="566" y2="112" class="ln" marker-start="url(#f1-mk)" marker-end="url(#f1-mk)"/>
+          <text x="535" y="104" text-anchor="middle" class="s">受け渡し</text>
+          <line x1="234" y1="132" x2="234" y2="218" class="ln" marker-end="url(#f1-mk)"/>
+          <text x="242" y="180" class="s">ログを送る</text>
+          <line x1="316" y1="252" x2="436" y2="252" class="ln" marker-end="url(#f1-mk)"/>
+          <text x="376" y="244" text-anchor="middle" class="s">ログを読む</text>
+          <line x1="112" y1="252" x2="172" y2="252" class="ln" marker-start="url(#f1-mk)" marker-end="url(#f1-mk)"/>
+          <text x="142" y="244" text-anchor="middle" class="s">検索</text>
+          <path d="M64 286 V304 H525 V286" class="ln" marker-start="url(#f1-mk)" marker-end="url(#f1-mk)"/>
+          <text x="300" y="298" text-anchor="middle" class="s">一覧を見る</text>
+        </svg>
+      </div>
+      <figcaption>図1:<span class="t-a3">Rails</span> と <span class="t-a2">私たちのコード</span> は、<span class="t-a5">Cloud Logging</span> と直接やりとりしません。コンテナから外に出る出口は STDOUT だけで、そこから先は <span class="t-a4">Cloud Run</span> が運びます。</figcaption>
+    </figure>
+
+    <div class="cast">
+      <div class="card a1"><p><span class="who t-a1">利用者</span><span class="kind">ブラウザ</span>本番の画面を開き、記事を読み、投稿します。利用者のリクエストが、ログのきっかけになります。</p></div>
+      <div class="card a1"><p><span class="who t-a1">オーナー</span><span class="kind">Google Cloud のコンソール</span>問題が起きたとき、Cloud Logging でログを探し、Error Reporting でエラーの一覧を見ます。</p></div>
+      <div class="card a4"><p><span class="who t-a4">Cloud Run</span><span class="kind">Google Cloud · Google が動かす</span>サービス <code>api</code> のコンテナを動かし、リクエストを Rails に渡します。コンテナが STDOUT に書いた文字を1行ずつ読み取り、Cloud Logging に送ります。</p></div>
+      <div class="card a3"><p><span class="who t-a3">Rails</span><span class="kind">コンテナの中 · フレームワーク</span>リクエストを処理し、ログを書きます。例外が起きたら、エラーの報告の仕組み(<code>Rails.error</code>)で、登録された受け手に知らせます。</p></div>
+      <div class="card a2"><p><span class="who t-a2">私たちのコード</span><span class="kind">コンテナの中 · 私たちが書く</span><code>api/lib/cloud_logging/</code> の2つのクラスです。Rails から受け取ったログや例外を、1行の JSON にします。</p></div>
+      <div class="card a5"><p><span class="who t-a5">Cloud Logging</span><span class="kind">Google Cloud · Google が動かす</span>Cloud Run から届いた1行を、1件のログ(ログエントリ)として保存します。オーナーは、項目を条件にして検索できます。</p></div>
+      <div class="card a6"><p><span class="who t-a6">Error Reporting</span><span class="kind">Google Cloud · Google が動かす</span>Cloud Logging のログを読み、エラーの形のログを見つけると、同じエラーを1件にまとめて、回数と一緒に一覧にします。</p></div>
+    </div>
+  </section>
+
+  <section id="flow">
+    <h2><span class="num">3</span>全体の流れ</h2>
+    <p>3つの場面に分けます。縦の点線が登場人物で、上から下へ時間が進みます。矢印の色は、矢印を出した側の色です。</p>
+    <figure>
+      <div class="figbox">
+        <svg class="wide" viewBox="0 0 820 824" role="img" aria-label="3つの場面のシーケンス図。場面1:リクエストを処理するたびに、Rails がメッセージを私たちのコードに渡し、JSON の1行を受け取って STDOUT に書き、Cloud Run が Cloud Logging に送る。場面2:例外が起きると、Rails が例外を私たちのコードに渡し、私たちのコードが JSON の1行を STDOUT に直接書き、Cloud Run が Cloud Logging に送り、Error Reporting が読んでまとめる。場面3:オーナーが Cloud Logging で絞り込み、Error Reporting で一覧を開く">
+          <defs>
+            <marker id="f2-a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a1"/></marker>
+            <marker id="f2-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a2"/></marker>
+            <marker id="f2-a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a3"/></marker>
+            <marker id="f2-a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a4"/></marker>
+            <marker id="f2-a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a5"/></marker>
+            <marker id="f2-a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a6"/></marker>
+          </defs>
+
+          <rect x="0" y="96" width="820" height="270" class="band-here"/>
+          <rect x="0" y="370" width="820" height="270" class="band-here"/>
+          <rect x="0" y="644" width="820" height="150" class="band"/>
+
+          <text x="12" y="120" class="scene">場面 1</text>
+          <text x="12" y="138" class="a">ログを書く</text>
+          <text x="12" y="156" class="lab-here">今ここ</text>
+          <text x="12" y="394" class="scene">場面 2</text>
+          <text x="12" y="412" class="a">例外が起きる</text>
+          <text x="12" y="430" class="lab-here">今ここ</text>
+          <text x="12" y="668" class="scene">場面 3</text>
+          <text x="12" y="686" class="a">ログを探す</text>
+
+          <path d="M219 38 V30 H711 V38" class="ln"/>
+          <text x="465" y="22" text-anchor="middle" class="s">Google Cloud</text>
+
+          <line x1="165" y1="84" x2="165" y2="794" class="life"/>
+          <line x1="265" y1="84" x2="265" y2="794" class="life"/>
+          <line x1="365" y1="84" x2="365" y2="794" class="life"/>
+          <line x1="465" y1="84" x2="465" y2="794" class="life"/>
+          <line x1="565" y1="84" x2="565" y2="794" class="life"/>
+          <line x1="665" y1="84" x2="665" y2="794" class="life"/>
+          <line x1="765" y1="84" x2="765" y2="794" class="life"/>
+
+          <rect x="119" y="44" width="92" height="40" rx="7" class="bx-a1"/>
+          <text x="165" y="69" text-anchor="middle" class="b a">利用者</text>
+          <rect x="219" y="44" width="92" height="40" rx="7" class="bx-a4"/>
+          <text x="265" y="69" text-anchor="middle" class="b a">Cloud Run</text>
+          <rect x="319" y="44" width="92" height="40" rx="7" class="bx-a3"/>
+          <text x="365" y="69" text-anchor="middle" class="b a">Rails</text>
+          <rect x="419" y="44" width="92" height="40" rx="7" class="bx-a2"/>
+          <text x="465" y="61" text-anchor="middle" class="b a">私たちの</text>
+          <text x="465" y="77" text-anchor="middle" class="b a">コード</text>
+          <rect x="519" y="44" width="92" height="40" rx="7" class="bx-a5"/>
+          <text x="565" y="61" text-anchor="middle" class="b a">Cloud</text>
+          <text x="565" y="77" text-anchor="middle" class="b a">Logging</text>
+          <rect x="619" y="44" width="92" height="40" rx="7" class="bx-a6"/>
+          <text x="665" y="61" text-anchor="middle" class="b a">Error</text>
+          <text x="665" y="77" text-anchor="middle" class="b a">Reporting</text>
+          <rect x="719" y="44" width="92" height="40" rx="7" class="bx-a1"/>
+          <text x="765" y="69" text-anchor="middle" class="b a">オーナー</text>
+
+          <!-- 場面 1 -->
+          <line x1="165" y1="126" x2="261" y2="126" class="ln-a1" marker-end="url(#f2-a1)"/>
+          <text x="215" y="118" text-anchor="middle" class="a">リクエスト</text>
+          <line x1="265" y1="156" x2="361" y2="156" class="ln-a4" marker-end="url(#f2-a4)"/>
+          <text x="315" y="148" text-anchor="middle" class="a">リクエスト</text>
+          <line x1="365" y1="186" x2="461" y2="186" class="ln-a3" marker-end="url(#f2-a3)"/>
+          <text x="415" y="178" text-anchor="middle" class="a">メッセージ</text>
+          <line x1="465" y1="216" x2="369" y2="216" class="ln-a2" marker-end="url(#f2-a2)"/>
+          <text x="415" y="208" text-anchor="middle" class="a">JSON の1行</text>
+          <line x1="365" y1="246" x2="269" y2="246" class="ln-a3" marker-end="url(#f2-a3)"/>
+          <text x="315" y="238" text-anchor="middle" class="a">STDOUT に書く</text>
+          <line x1="265" y1="276" x2="561" y2="276" class="ln-a4" marker-end="url(#f2-a4)"/>
+          <text x="415" y="268" text-anchor="middle" class="a">ログを送る</text>
+          <rect x="519" y="292" width="92" height="26" rx="6" class="bx-a5"/>
+          <text x="565" y="310" text-anchor="middle" class="a">保存する</text>
+          <line x1="365" y1="306" x2="269" y2="306" class="ln-a3" marker-end="url(#f2-a3)"/>
+          <text x="315" y="298" text-anchor="middle" class="a">レスポンス</text>
+          <line x1="265" y1="336" x2="169" y2="336" class="ln-a4" marker-end="url(#f2-a4)"/>
+          <text x="215" y="328" text-anchor="middle" class="a">レスポンス</text>
+
+          <!-- 場面 2 -->
+          <rect x="319" y="380" width="92" height="24" rx="6" class="bx-a3"/>
+          <text x="365" y="397" text-anchor="middle" class="a">例外が起きる</text>
+          <line x1="365" y1="430" x2="461" y2="430" class="ln-a3" marker-end="url(#f2-a3)"/>
+          <text x="415" y="422" text-anchor="middle" class="a">例外</text>
+          <line x1="465" y1="474" x2="269" y2="474" class="ln-a2" marker-end="url(#f2-a2)"/>
+          <text x="367" y="448" text-anchor="middle" class="a">JSON の1行を</text>
+          <text x="367" y="466" text-anchor="middle" class="a">STDOUT に直接書く</text>
+          <line x1="265" y1="504" x2="561" y2="504" class="ln-a4" marker-end="url(#f2-a4)"/>
+          <text x="415" y="496" text-anchor="middle" class="a">ログを送る</text>
+          <line x1="565" y1="534" x2="661" y2="534" class="ln-a5" marker-end="url(#f2-a5)"/>
+          <text x="615" y="526" text-anchor="middle" class="a">ログを読む</text>
+          <rect x="619" y="550" width="92" height="26" rx="6" class="bx-a6"/>
+          <text x="665" y="568" text-anchor="middle" class="a">まとめる</text>
+          <line x1="365" y1="592" x2="269" y2="592" class="ln-a3" marker-end="url(#f2-a3)"/>
+          <text x="315" y="584" text-anchor="middle" class="a">500 を返す</text>
+          <line x1="265" y1="622" x2="169" y2="622" class="ln-a4" marker-end="url(#f2-a4)"/>
+          <text x="215" y="614" text-anchor="middle" class="a">500 を返す</text>
+
+          <!-- 場面 3 -->
+          <line x1="765" y1="674" x2="569" y2="674" class="ln-a1" marker-end="url(#f2-a1)"/>
+          <text x="667" y="666" text-anchor="middle" class="a">絞り込む</text>
+          <line x1="565" y1="704" x2="761" y2="704" class="ln-a5" marker-end="url(#f2-a5)"/>
+          <text x="667" y="696" text-anchor="middle" class="a">該当のログ</text>
+          <line x1="765" y1="734" x2="669" y2="734" class="ln-a1" marker-end="url(#f2-a1)"/>
+          <text x="715" y="726" text-anchor="middle" class="a">一覧を開く</text>
+          <line x1="665" y1="764" x2="761" y2="764" class="ln-a6" marker-end="url(#f2-a6)"/>
+          <text x="715" y="756" text-anchor="middle" class="a">エラーの一覧</text>
+        </svg>
+      </div>
+      <figcaption>図2:<span class="t-a3">Rails</span> と <span class="t-a2">私たちのコード</span> は、どちらもサービス <code>api</code> のコンテナの中にいます。紫の矢印(私たちのコードが出す矢印)が、Issue #34 で作る部分です。</figcaption>
+    </figure>
+
+    <h3 class="scene-h">場面 1:ログを書く<span class="tag">ログを1回書くたびに</span></h3>
+    <ol class="flow">
+      <li><span class="t-a1">利用者</span> が、<span class="t-a4">Cloud Run</span> にリクエストを送ります。</li>
+      <li><span class="t-a4">Cloud Run</span> が、<span class="t-a3">Rails</span> にリクエストを渡します。<span class="t-a3">Rails</span> は、このリクエストにリクエスト ID を付けます。</li>
+      <li><span class="t-a3">Rails</span> が、ログに書くメッセージ(例:「Completed 200 OK in 12ms」)とリクエスト ID を、<span class="t-a2">私たちのコード</span>(ログの書式のクラス)に渡します。</li>
+      <li><span class="t-a2">私たちのコード</span> が、重大度、時刻、メッセージ、リクエスト ID を入れた1行の JSON を作り、<span class="t-a3">Rails</span> に返します。</li>
+      <li><span class="t-a3">Rails</span> が、その1行を STDOUT に書きます。</li>
+      <li><span class="t-a4">Cloud Run</span> が、STDOUT の1行を読み取り、<span class="t-a5">Cloud Logging</span> に送ります。<span class="t-a5">Cloud Logging</span> は、1件のログとして保存します。</li>
+      <li><span class="t-a3">Rails</span> が、<span class="t-a4">Cloud Run</span> を通して、<span class="t-a1">利用者</span> にレスポンスを返します。</li>
+    </ol>
+    <p>1回のリクエストで、Rails は 3〜6 を何回か繰り返します(「Started GET …」「Completed 200 OK …」など)。どの行にも同じリクエスト ID が入るので、あとでリクエスト ID で絞り込めば、1回分のログがそろいます。</p>
+
+    <h3 class="scene-h">場面 2:例外が起きる<span class="tag">処理されなかった例外が起きたとき</span></h3>
+    <ol class="flow">
+      <li><span class="t-a3">Rails</span> の中で例外が起き、誰も処理しません(例:DB に繋がらない)。</li>
+      <li><span class="t-a3">Rails</span> が、エラーの報告の仕組み(<code>Rails.error</code>)を通して、例外を <span class="t-a2">私たちのコード</span>(エラーの受け手のクラス)に渡します。</li>
+      <li><span class="t-a2">私たちのコード</span> が、Error Reporting の形の1行の JSON(<code>@type</code>、スタックトレースなど)を作り、STDOUT に直接書きます。</li>
+      <li><span class="t-a4">Cloud Run</span> が、その1行を <span class="t-a5">Cloud Logging</span> に送ります。</li>
+      <li><span class="t-a6">Error Reporting</span> が、<span class="t-a5">Cloud Logging</span> のログを読み、<code>@type</code> の付いたログをエラーとして見つけ、同じエラーを1件にまとめます。</li>
+      <li><span class="t-a3">Rails</span> が、<span class="t-a4">Cloud Run</span> を通して、<span class="t-a1">利用者</span> に 500 を返します。</li>
+    </ol>
+    <p>図では省きましたが、Rails はこの場面でも、場面 1 と同じ通り道で「FATAL」の重大度のログを書きます。仕様書の「同じ例外が2件にならないかを確認する」は、このログの話です。</p>
+
+    <h3 class="scene-h">場面 3:ログを探す<span class="tag">オーナーが調べるとき</span></h3>
+    <ol class="flow">
+      <li><span class="t-a1">オーナー</span> が、コンソールのログ エクスプローラ(Cloud Logging の画面)で、条件(重大度が ERROR 以上、リクエスト ID が〜)を指定して絞り込みます。</li>
+      <li><span class="t-a5">Cloud Logging</span> が、条件に合うログを <span class="t-a1">オーナー</span> に返します。</li>
+      <li><span class="t-a1">オーナー</span> が、<span class="t-a6">Error Reporting</span> の画面を開きます。</li>
+      <li><span class="t-a6">Error Reporting</span> が、エラーの一覧(エラーごとの回数、最初と最後に起きた時刻)を <span class="t-a1">オーナー</span> に返します。</li>
+    </ol>
+    <div class="note here"><p>今ここ:仕様書を決めている段階です。Issue #34 で書くコードは、場面 1 の 3〜4(ログの書式のクラス)と、場面 2 の 2〜3(エラーの受け手のクラス)だけです。そのほかは、Rails、Cloud Run、Cloud Logging、Error Reporting が受け持ちます。</p></div>
+  </section>
+
+  <section id="object">
+    <h2><span class="num">4</span>1行のログを追う</h2>
+    <p>3章の場面で、最初から最後まで運ばれているのは「1行のログ」です。この章では、1行のログだけに注目し、どこにあり、どう形を変えるかを追います。</p>
+
+    <h3>1行のログの一生</h3>
+    <p>右の列は、その時点で1行のログがどこにあるかです。</p>
+    <div class="tablewrap">
+      <table class="story">
+        <thead><tr><th>順</th><th>誰が、何をするか</th><th>ある場所</th></tr></thead>
+        <tbody>
+          <tr><td class="step">①</td><td><span class="t-a3">Rails</span> が、メッセージを作ります(場面 2 では、例外)</td><td><span class="loc a3">Rails</span></td></tr>
+          <tr class="now"><td class="step">②</td><td><span class="t-a2">私たちのコード</span> が、メッセージを1行の JSON にします</td><td><span class="loc a2">私たちのコード</span></td></tr>
+          <tr><td class="step">③</td><td><span class="t-a3">Rails</span>(場面 2 では <span class="t-a2">私たちのコード</span>)が、1行を STDOUT に書きます</td><td><span class="loc a4">STDOUT</span></td></tr>
+          <tr><td class="step">④</td><td><span class="t-a4">Cloud Run</span> が STDOUT から1行を読み取り、<span class="t-a5">Cloud Logging</span> に送ります</td><td><span class="loc a4">Cloud Run</span></td></tr>
+          <tr><td class="step">⑤</td><td><span class="t-a5">Cloud Logging</span> が、1行を1件のログ(ログエントリ)として保存します。JSON の項目は <code>jsonPayload</code> に入り、<code>severity</code> はログエントリの重大度になります</td><td><span class="loc a5">Cloud Logging</span></td></tr>
+          <tr><td class="step">⑥</td><td>(<code>@type</code> が付いた行だけ)<span class="t-a6">Error Reporting</span> がログを読み、エラーとしてまとめます</td><td><span class="loc a5">Cloud Logging</span><span class="loc a6">Error Reporting</span></td></tr>
+          <tr><td class="step">⑦</td><td>保存期間(Cloud Logging の初めの値は30日)が過ぎると、<span class="t-a5">Cloud Logging</span> が消します</td><td><span class="loc none">どこにもない</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>同じ1行が、今と Issue #34 の後でどう変わるか</h3>
+    <p>今(普通の文字列)。Cloud Logging は、文字列をまるごと <code>textPayload</code> に入れます。</p>
+<pre><code><span class="c">// Rails が STDOUT に書く1行</span>
+[3f2a9c1e-…] Completed 200 OK in 12ms
+
+<span class="c">// Cloud Logging に保存されたログエントリ(主な項目だけ)</span>
+textPayload: "[3f2a9c1e-…] Completed 200 OK in 12ms"
+severity:    (付かない)</code></pre>
+    <p>Issue #34 の後(1行の JSON)。Cloud Logging は、JSON を項目ごとに <code>jsonPayload</code> に入れ、<code>severity</code> をログエントリの重大度にします。</p>
+<pre><code><span class="c">// 私たちのコードが作り、Rails が STDOUT に書く1行</span>
+{"severity":"INFO","time":"2026-11-27T10:00:00.123+09:00","message":"Completed 200 OK in 12ms","request_id":"3f2a9c1e-…"}
+
+<span class="c">// Cloud Logging に保存されたログエントリ(主な項目だけ)</span>
+severity:    INFO
+jsonPayload: { message: "Completed 200 OK in 12ms", request_id: "3f2a9c1e-…", time: "…" }</code></pre>
+    <p>例外のとき(場面 2)は、<span class="t-a2">私たちのコード</span> が次の1行を作ります。図の見やすさのために改行していますが、実際は1行です。</p>
+<pre><code>{
+  "severity": "ERROR",
+  "@type": "type.googleapis.com/google.devtools.clouderrorreporting.v1beta1.ReportedErrorEvent",
+  "message": "RuntimeError: メッセージ\n/rails/app/controllers/…:10:in '…'\n…",
+  "serviceContext": { "service": "api" },
+  "context": { "reportLocation": { "filePath": "/rails/app/controllers/…", "lineNumber": 10, "functionName": "…" } }
+}</code></pre>
+
+    <h3>1行の JSON にする理由</h3>
+    <p>結論から言うと、<strong>Cloud Logging が項目として読めるのは、1行に収まった JSON だけ</strong>だからです。理由は3つあります。</p>
+    <ol class="flow">
+      <li><strong>普通の文字列では、項目に分かれない。</strong>重大度もリクエスト ID も、<code>textPayload</code> の文字の一部になります。絞り込みは文字列の検索に頼ることになり、「ERROR 以上」のような条件が使えません。</li>
+      <li><strong>JSON でも、複数行に分けると読めない。</strong>Cloud Run は、STDOUT を1行ずつ読み取ります。見やすく改行した JSON は、1行ずつ別のログになり、どれも JSON として読めません(確認していない)。</li>
+      <li><strong>1行の JSON の損は小さい。</strong>人が直接読むと読みにくくなりますが、ログ エクスプローラは JSON を項目ごとに表示します。手元の開発とテストのログは、今の文字列のままにします。</li>
+    </ol>
+    <p>つまり、得は「重大度とリクエスト ID で絞り込める」こと、損は「STDOUT を直接見たときに読みにくい」ことで、本番では人が STDOUT を直接見ることはありません。仕様書の完了条件 AC-1、AC-2 は、このことです。</p>
+
+    <h3><code>@type</code> を付ける理由</h3>
+    <p>結論から言うと、<strong>Error Reporting に「この1行はエラーである」と、確実に伝えるため</strong>です。理由は3つあります。</p>
+    <ol class="flow">
+      <li><strong><code>@type</code> がないと、拾われるかがスタックトレースの書き方次第になる。</strong>Error Reporting は、<code>@type</code> のないログについては、<code>message</code> の中に、Error Reporting が読める形式のスタックトレースがあるときだけ、エラーとして扱います。</li>
+      <li><strong><code>@type</code> があれば、必ずエラーとして扱われる。</strong>Error Reporting の文書には、<code>@type</code> が <code>ReportedErrorEvent</code> のログは、必要な項目がそろっているものとして評価すると書かれています。</li>
+      <li><strong>場所の情報も自分で入れておける。</strong>スタックトレースが読めなかったときのために、例外が起きたファイルと行(<code>context.reportLocation</code>)も入れます。</li>
+    </ol>
+    <p>つまり、得は「エラーが確実に一覧に出る」こと、損は「項目を組み立てるコード(エラーの受け手のクラス)を書く必要がある」ことです。gem を使わずに自分で組み立てる判断は、ADR 0010 に残します。仕様書の完了条件 AC-3 は、このことです。</p>
+
+    <h3>私たちが書くのは、② と、場面 2 の ③ だけ</h3>
+    <p>① は Rails、④ は Cloud Run、⑤ と ⑦ は Cloud Logging、⑥ は Error Reporting が受け持ちます。私たちのコードは、② の「1行の JSON にする」と、場面 2 で STDOUT に書くところだけです。② と ③ が正しい形の1行を作るかは、RSpec のテストで確認します(AC-1〜AC-4)。④ から先は、本番でしか確認できません(AC-5、AC-6)。</p>
+
+    <div class="note">
+      <p><strong>確認していないこと</strong>(いずれも、ログ エクスプローラで今の Rails のログを開けば確認できます)</p>
+      <ul>
+        <li>普通の文字列のログに、重大度が付かないこと。Cloud Run の文書には、普通の文字列が <code>textPayload</code> に入ることまでしか書かれていません。</li>
+        <li>複数行の文字列(例外のスタックトレースなど)が、1行ずつ別のログになること。</li>
+        <li>Error Reporting が、Ruby 3.4 のスタックトレースの書き方を読めるか。読めなくても、<code>@type</code> と <code>context.reportLocation</code> があるので、エラーとしては扱われます。AC-6 で確認します。</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="words">
+    <h2><span class="num">5</span>用語集</h2>
+    <p>仕様書と、これまでの説明に出てきた言葉です。「図のどこか」は、図2(3章の全体の流れ)の場面と手順の番号です。</p>
+
+    <h3>一般の言葉</h3>
+    <div class="tablewrap">
+      <table class="terms">
+        <thead><tr><th>言葉</th><th>何か</th><th>図のどこか</th></tr></thead>
+        <tbody>
+          <tr><td>ログ</td><td>プログラムが、起きたことを1行ずつ書き残す記録です。</td><td>全体</td></tr>
+          <tr><td>STDOUT(標準出力)</td><td>プログラムが文字を書き出す、決まった出口です。OS が、どの言語のプログラムにも用意する仕組みです(0章)。Cloud Run では、コンテナの STDOUT に書いた文字を、Cloud Run が読み取ります。似たものに、エラー用の出口 STDERR(標準エラー出力)があります。</td><td>場面 1 の 5、場面 2 の 3</td></tr>
+          <tr><td>JSON</td><td><code>{"項目名": 値}</code> の形で、項目と値を並べる書き方です。プログラムどうしでデータを受け渡すときによく使います。</td><td>場面 1 の 4</td></tr>
+          <tr><td>構造化ログ</td><td>項目に分けて書いたログです(このプロジェクトでは、1行の JSON)。Issue #34 の本文の「ログを構造化して」は、このことです。</td><td>場面 1 の 4</td></tr>
+          <tr><td>重大度(severity)</td><td>ログの深刻さの段階です。Cloud Logging では、DEBUG、INFO、WARNING、ERROR、CRITICAL などがあり、「ERROR 以上」のように絞り込めます。</td><td>場面 1 の 4、場面 3 の 1</td></tr>
+          <tr><td>ログのレベル</td><td>Rails の側の重大度の呼び方で、debug、info、warn、error、fatal があります。本番は info なので、debug のログは書かれません。私たちのコードが、Cloud Logging の重大度の名前(warn → WARNING、fatal → CRITICAL など)に置き換えます。</td><td>場面 1 の 3〜4</td></tr>
+          <tr><td>例外</td><td>Ruby のプログラムの実行中に起きた失敗です。<code>raise</code> で起き、<code>rescue</code> で処理できます。</td><td>場面 2 の 1</td></tr>
+          <tr><td>スタックトレース</td><td>例外が起きたとき、どのファイルの何行目からどの順に呼ばれて、どこで失敗したかを並べた一覧です。原因の場所を探す手がかりになります。</td><td>場面 2 の 3</td></tr>
+          <tr><td>リクエスト ID</td><td>Rails が、1回のリクエストごとに付ける ID です。リクエストのヘッダー <code>X-Request-Id</code> があればその値を使い、なければ Rails が作ります。同じリクエストの間に書いたログには、同じ ID が入ります。</td><td>場面 1 の 2〜4</td></tr>
+          <tr><td>gem</td><td>Ruby のライブラリの配布の単位です。<code>Gemfile</code> に書いて入れます。Issue #34 では、新しい gem を足しません。</td><td>―</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Google Cloud の言葉</h3>
+    <div class="tablewrap">
+      <table class="terms">
+        <thead><tr><th>言葉</th><th>何か</th><th>図のどこか</th></tr></thead>
+        <tbody>
+          <tr><td>Cloud Run のサービス <code>api</code></td><td>リクエストを受けて Rails を動かす、Cloud Run の設定のまとまりです(Issue #30 で作りました)。</td><td><span class="t-a4">Cloud Run</span> の縦の線</td></tr>
+          <tr><td>Cloud Run のジョブ <code>migrate</code></td><td>リクエストを受けずに、コマンドを1回だけ実行する、Cloud Run の設定です。サービス <code>api</code> と同じイメージで動きます(Issue #31 で作りました)。AC-6 の確認では、実行するコマンドを上書きして使います。</td><td>図にはない</td></tr>
+          <tr><td>ログエントリ</td><td>Cloud Logging に保存された、1件のログです。STDOUT の1行が、1件のログエントリになります。</td><td>場面 1 の 6</td></tr>
+          <tr><td><code>textPayload</code></td><td>ログエントリの中の、普通の文字列を入れる欄です。今の Rails のログは、ここに入ります。</td><td>場面 1 の 6(今)</td></tr>
+          <tr><td><code>jsonPayload</code></td><td>ログエントリの中の、JSON を項目ごとに入れる欄です。<code>jsonPayload.request_id</code> のように、項目を条件にして絞り込めます。</td><td>場面 1 の 6(Issue #34 の後)</td></tr>
+          <tr><td>ログ エクスプローラ</td><td>コンソールにある、Cloud Logging のログを検索して読む画面です。</td><td>場面 3 の 1〜2</td></tr>
+          <tr><td><code>ReportedErrorEvent</code></td><td>Error Reporting が決めている、エラーのログの形の名前です。<code>message</code>、<code>serviceContext</code>、<code>context</code> などの項目を持ちます。</td><td>場面 2 の 3</td></tr>
+          <tr><td><code>@type</code></td><td>「この JSON は何の形か」を示す項目です。値を <code>type.googleapis.com/google.devtools.clouderrorreporting.v1beta1.ReportedErrorEvent</code> にすると、Error Reporting は、そのログを必ずエラーとして扱います。</td><td>場面 2 の 3、5</td></tr>
+          <tr><td><code>serviceContext.service</code></td><td>エラーを出したサービスの名前です。Error Reporting は、この名前ごとにエラーを分けて表示します。このプロジェクトでは <code>api</code> にします。</td><td>場面 2 の 3</td></tr>
+          <tr><td><code>context.reportLocation</code></td><td>例外が起きた場所(ファイル、行、メソッドの名前)です。スタックトレースを Error Reporting が読めなかったときに、場所を示す手がかりになります。</td><td>場面 2 の 3</td></tr>
+          <tr><td>エラーのまとめ</td><td>Error Reporting が、同じ原因と判断したエラーを1件にまとめたものです。一覧には、回数と、最初と最後に起きた時刻が表示されます。</td><td>場面 2 の 5、場面 3 の 4</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Rails の言葉</h3>
+    <div class="tablewrap">
+      <table class="terms">
+        <thead><tr><th>言葉</th><th>何か</th><th>図のどこか</th></tr></thead>
+        <tbody>
+          <tr><td><code>Rails.logger</code></td><td>Rails がログを書くときに使うオブジェクト(logger)です。<code>Rails.logger.info("…")</code> のように使います。本番では、STDOUT に書く設定になっています。</td><td>場面 1 の 3、5</td></tr>
+          <tr><td>formatter(ログの書式)</td><td>logger が、1回分のログを、実際に書く文字列に変えるときに使うオブジェクトです。重大度、時刻、メッセージを受け取り、文字列を返します。Issue #34 では、1行の JSON を返す formatter を私たちが書きます。</td><td>場面 1 の 3〜4</td></tr>
+          <tr><td><code>TaggedLogging</code> とタグ</td><td>ログに「タグ」(目印の文字)を付ける、Rails の仕組みです。Rails は、リクエストの処理中、タグとしてリクエスト ID を付けます。初めの設定では、タグはメッセージの先頭に <code>[3f2a…]</code> の形で付きます。</td><td>場面 1 の 2〜3</td></tr>
+          <tr><td><code>config.log_tags</code></td><td>どの値をタグにするかの設定です。本番は <code>[ :request_id ]</code> で、リクエスト ID をタグにしています。</td><td>場面 1 の 2</td></tr>
+          <tr><td><code>Rails.error</code>(エラーの報告の仕組み)</td><td>例外を、登録された受け手(subscriber)に知らせる、Rails の仕組みです。本体のクラスの名前は <code>ActiveSupport::ErrorReporter</code> です。</td><td>場面 2 の 2</td></tr>
+          <tr><td>受け手(subscriber)</td><td><code>Rails.error</code> に登録して、例外の知らせを受け取るオブジェクトです。<code>Rails.error.subscribe(受け手)</code> で登録します。Issue #34 では、受け手のクラスを私たちが書きます。</td><td>場面 2 の 2〜3</td></tr>
+          <tr><td><code>Rails.error.report</code></td><td><code>Rails.error</code> に例外を報告するメソッドです。Rails 自身も、処理されなかった例外をこのメソッドで報告します。AC-6 の確認では、これを直接呼んで、テスト用の例外を報告します。</td><td>場面 2 の 2</td></tr>
+          <tr><td><code>handled</code></td><td>報告された例外が、処理済みかどうかの印です。<code>handled: false</code> は「誰も処理しなかった例外」、<code>handled: true</code> は「コードが自分で処理した例外」です。私たちの受け手は、<code>false</code> のときだけ書きます。</td><td>場面 2 の 2</td></tr>
+          <tr><td><code>ActionDispatch::Executor</code></td><td>Rails の中で、リクエストの処理を包んでいる部品です。リクエストの処理中に処理されなかった例外を、<code>Rails.error</code> に <code>handled: false</code> で報告します。</td><td>場面 2 の 1〜2</td></tr>
+          <tr><td><code>ActionDispatch::DebugExceptions</code></td><td>Rails の中で、処理されなかった例外を、FATAL のログとして書く部品です。<code>Rails.error</code> とは別に書くので、仕様書で「同じ例外が2件にならないか」を確認する対象になっています。</td><td>場面 2(図では省略)</td></tr>
+          <tr><td><code>production.rb</code></td><td>本番の環境だけで使う設定のファイル(<code>api/config/environments/production.rb</code>)です。ここで、logger に私たちの formatter を使い、受け手を登録します。</td><td>図にはない</td></tr>
+          <tr><td>autoload(自動読み込み)</td><td>クラスの名前が初めて使われたときに、Rails が対応するファイルを自動で読み込む仕組みです。<code>require</code> を書かなくて済みます。中で動いているライブラリの名前は Zeitwerk です。</td><td>図にはない</td></tr>
+          <tr><td><code>config.autoload_lib</code></td><td><code>api/lib</code> を autoload の対象にする設定です(<code>api/config/application.rb</code>)。<code>ignore:</code> に書いたフォルダーは対象から外れます。</td><td>図にはない</td></tr>
+          <tr><td><code>require</code></td><td>Ruby で、ファイルを明示して読み込む命令です。<code>production.rb</code> を読み込んでいる最中は、autoload の準備がまだできていないので、私たちの2つのクラスは <code>require</code> で読み込みます。</td><td>図にはない</td></tr>
+          <tr><td><code>bin/rails runner</code></td><td>Rails のアプリを読み込んだうえで、渡した Ruby のコードを1回だけ実行するコマンドです。AC-6 の確認で、ジョブ <code>migrate</code> の実行するコマンドを、これに上書きします。</td><td>図にはない</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>私たちのコードと、使わない gem</h3>
+    <div class="tablewrap">
+      <table class="terms">
+        <thead><tr><th>言葉</th><th>何か</th><th>図のどこか</th></tr></thead>
+        <tbody>
+          <tr><td><code>api/lib/cloud_logging/json_formatter.rb</code></td><td>ログの書式のクラス(formatter)です。1回分のログを、1行の JSON にします。タグからリクエスト ID を取り出して、<code>request_id</code> の項目に入れます。</td><td>場面 1 の 3〜4</td></tr>
+          <tr><td><code>api/lib/cloud_logging/error_subscriber.rb</code></td><td>エラーの受け手のクラス(subscriber)です。<code>handled: false</code> の例外を、Error Reporting の形の1行の JSON にして、STDOUT に直接書きます。</td><td>場面 2 の 2〜3</td></tr>
+          <tr><td><code>lograge</code>(使わない)</td><td>1回のリクエストのログを1行にまとめる gem です。選ばなかった理由は ADR 0010 に書きます。</td><td>―</td></tr>
+          <tr><td><code>google-cloud-error_reporting</code>(使わない)</td><td>Error Reporting の API に、例外を直接送る gem です。ログを通さずに送るので、サービスアカウント <code>api-runtime</code> に送信の権限が必要になります。選ばなかった理由は ADR 0010 に書きます。</td><td>―</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="steps">
+    <h2><span class="num">6</span>仕様書の手順と完了条件との対応</h2>
+    <p>手順の番号は、仕様書 <code>docs/specs/034-cloud-logging.md</code> の「変更するファイル」の番号です。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>場面</th><th>受け持つファイル</th><th>手順</th><th>完了条件</th></tr></thead>
+        <tbody>
+          <tr class="now"><td>(準備)</td><td>仕様書、ADR 0010、このノート</td><td>1〜4</td><td>―</td></tr>
+          <tr><td>1 ログを書く</td><td><code>json_formatter.rb</code> とそのテスト、<code>application.rb</code>、<code>production.rb</code></td><td>5、6、9、10</td><td>AC-1、AC-2、AC-5</td></tr>
+          <tr><td>2 例外が起きる</td><td><code>error_subscriber.rb</code> とそのテスト、<code>production.rb</code></td><td>7、8、10</td><td>AC-3、AC-4、AC-6</td></tr>
+          <tr><td>3 ログを探す</td><td><code>docs/production-setup.md</code>(マージの後の別の PR)</td><td>11、12</td><td>AC-5、AC-6、AC-7</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="check">
+    <h2><span class="num">7</span>確認用の問い</h2>
+    <ol class="check">
+      <li>Rails が書いた1行を、Cloud Logging に送るのは誰ですか。Rails 自身ですか。<span class="hint">2章の図1と、4章の一生の表の ④ です。</span></li>
+      <li>今のログで「ERROR 以上」に絞り込めないのは、なぜですか。<span class="hint">1章と、4章の「同じ1行が、今と Issue #34 の後でどう変わるか」です。</span></li>
+      <li>見やすく改行した JSON ではいけないのは、なぜですか。<span class="hint">4章の「1行の JSON にする理由」の 2 です。</span></li>
+      <li>例外のログに <code>@type</code> を付けないと、何が起きる恐れがありますか。<span class="hint">4章の「<code>@type</code> を付ける理由」です。</span></li>
+      <li>Issue #34 で私たちが書くのは、図2のどの矢印ですか。<span class="hint">3章の「今ここ」の注記と、4章の最後の節です。</span></li>
+    </ol>
+  </section>
+</main>
+</body>
+</html>

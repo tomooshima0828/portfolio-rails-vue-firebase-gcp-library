@@ -1,0 +1,1163 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Firebase と Google Cloud に至る技術選定(推測)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=JetBrains+Mono:wght@400&family=Zen+Kaku+Gothic+New:wght@700&display=swap">
+<style>
+/* 学習ノート(layered-tech-explanation スキル)。
+   登場人物の色:
+   a1=手順と、一般のもの(端末、鍵ファイルなど)、a2=自分たちが作る・運用する部分(今ここ)、a3=Rails、
+   a4=Google の製品(Firebase と Google Cloud)、a5=AWS の製品、a6=未使用 */
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --band: #eaedf3;
+  --ink: #1a2130;
+  --muted: #586275;
+  --line: #d8dde6;
+  --accent: #34459f;
+  --code-bg: #f0f2f7;
+  --a1: #1a2130;  --a1-soft: #eceff4;
+  --a2: #7b3fa6;  --a2-soft: #efe4f6;
+  --a3: #b0303d;  --a3-soft: #f8e2e4;
+  --a4: #3f67a3;  --a4-soft: #e3eaf5;
+  --a5: #0f766e;  --a5-soft: #dcf1ee;
+  --a6: #8a5a14;  --a6-soft: #f6ecd9;
+  --font-display: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --font-body: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11141b; --surface: #191e28; --band: #161a23; --ink: #e5e8ee; --muted: #9ba4b3; --line: #2b3240;
+    --accent: #8f9ef0; --code-bg: #141821;
+    --a1: #e5e8ee;  --a1-soft: #222834;
+    --a2: #c49bf0;  --a2-soft: #2b1f3a;
+    --a3: #ef7480;  --a3-soft: #3a1b21;
+    --a4: #8badde;  --a4-soft: #1a2538;
+    --a5: #4fd1c5;  --a5-soft: #12302d;
+    --a6: #e0b46a;  --a6-soft: #33281a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11141b; --surface: #191e28; --band: #161a23; --ink: #e5e8ee; --muted: #9ba4b3; --line: #2b3240;
+  --accent: #8f9ef0; --code-bg: #141821;
+  --a1: #e5e8ee;  --a1-soft: #222834;
+  --a2: #c49bf0;  --a2-soft: #2b1f3a;
+  --a3: #ef7480;  --a3-soft: #3a1b21;
+  --a4: #8badde;  --a4-soft: #1a2538;
+  --a5: #4fd1c5;  --a5-soft: #12302d;
+  --a6: #e0b46a;  --a6-soft: #33281a;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.85;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 72px;
+}
+main { max-width: 800px; margin: 0 auto; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font-family: var(--font-mono); font-size: .88em; background: var(--code-bg); padding: .1em .35em; border-radius: 4px; }
+p { margin: 0 0 14px; }
+
+/* 冒頭 */
+header.top { padding-top: 56px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: .04em; margin: 0 0 12px; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(28px, 5vw, 40px); line-height: 1.3; margin: 0 0 20px; text-wrap: balance; }
+.lead { font-size: 17px; }
+.answer { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 20px 0 0; }
+.answer p { margin: 0; }
+.answer ul, .answer ol { margin: 6px 0 0; padding-left: 1.2em; display: grid; gap: 2px; }
+.answer + .answer { margin-top: 12px; }
+
+h1, h2, h3 { word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 章 */
+section { padding-top: 52px; }
+h2 { font-family: var(--font-display); font-weight: 700; font-size: 24px; line-height: 1.4; margin: 0 0 16px; text-wrap: balance; display: flex; gap: 12px; align-items: baseline; }
+h2 .num { font-family: var(--font-mono); font-size: 22px; font-weight: 700; }
+h3 { font-family: var(--font-display); font-weight: 700; font-size: 17px; margin: 26px 0 8px; line-height: 1.5; text-wrap: balance; }
+h4 { font-family: var(--font-display); font-weight: 700; font-size: 15px; margin: 16px 0 4px; color: var(--muted); }
+
+/* 本文の中の登場人物の名前(図と同じ色) */
+.t-a1 { color: var(--a1); font-weight: 700; }
+.t-a2 { color: var(--a2); font-weight: 700; }
+.t-a3 { color: var(--a3); font-weight: 700; }
+.t-a4 { color: var(--a4); font-weight: 700; }
+.t-a5 { color: var(--a5); font-weight: 700; }
+.t-a6 { color: var(--a6); font-weight: 700; }
+
+/* 候補ごとの枠 */
+.cand { background: var(--surface); border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; padding: 4px 18px 10px; margin: 18px 0 0; }
+.cand.a2 { border-left-color: var(--a2); }
+.cand.a4 { border-left-color: var(--a4); }
+.cand.a5 { border-left-color: var(--a5); }
+.cand ul { margin: 0 0 8px; padding-left: 1.2em; display: grid; gap: 2px; }
+.cand .intro { margin-top: 12px; }
+
+/* 図 */
+figure { margin: 18px 0 8px; }
+.figbox { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto; }
+.figbox svg { display: block; width: 100%; height: auto; }
+.figbox svg.wide { min-width: 700px; }
+.figbox svg.mid { min-width: 620px; }
+figcaption { font-size: 13.5px; color: var(--muted); margin: 8px 2px 0; line-height: 1.7; }
+
+/* 図の中。色はすべて CSS 変数で指定する(SVG に色を直接書かない) */
+svg text { font-family: var(--font-body); fill: var(--ink); font-size: 13px; }
+svg .s { font-size: 11.5px; fill: var(--muted); }
+svg .a { font-size: 12px; }
+svg .m { font-family: var(--font-mono); font-size: 11.5px; fill: var(--muted); }
+svg .b { font-weight: 700; }
+svg .lab-here { fill: var(--a2); font-weight: 700; font-size: 11.5px; }
+svg .bx-frame { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 6 4; }
+svg .bx-a1 { fill: var(--surface); stroke: var(--a1); stroke-width: 1.5; }
+svg .bx-a2 { fill: var(--a2-soft); stroke: var(--a2); stroke-width: 1.5; }
+svg .bx-a3 { fill: var(--a3-soft); stroke: var(--a3); stroke-width: 1.5; }
+svg .bx-a4 { fill: var(--a4-soft); stroke: var(--a4); stroke-width: 1.5; }
+svg .bx-a5 { fill: var(--a5-soft); stroke: var(--a5); stroke-width: 1.5; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .ln-a1 { stroke: var(--a1); stroke-width: 1.6; fill: none; }
+svg .ln-a2 { stroke: var(--a2); stroke-width: 1.8; fill: none; }
+svg .ln-a3 { stroke: var(--a3); stroke-width: 1.8; fill: none; }
+svg .dash { stroke-dasharray: 6 4; }
+svg .mk-a1 { fill: var(--a1); }
+svg .mk-a2 { fill: var(--a2); }
+svg .mk-a3 { fill: var(--a3); }
+svg .ln-a4 { stroke: var(--a4); stroke-width: 1.8; fill: none; }
+svg .mk-a4 { fill: var(--a4); }
+
+/* コード */
+pre { background: var(--code-bg); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-family: var(--font-mono); font-size: 13px; line-height: 1.7; margin: 12px 0 16px; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre .c { color: var(--accent); }
+code, pre { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+/* SQL と Firestore の対比(左右。狭い画面では上下) */
+.vs-case { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px 2px; margin: 14px 0; }
+.vs-title { font-weight: 700; margin: 0 0 10px; display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: baseline; }
+.vs-result { font-weight: 400; font-size: 13px; color: var(--muted); }
+.vs-result b { color: var(--ink); }
+.vs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.vs-col { min-width: 0; border-left: 3px solid var(--line); padding-left: 10px; }
+.vs-col.rdb { border-left-color: var(--a3); }
+.vs-col.fs { border-left-color: var(--a4); }
+.vs-label { font-size: 13px; font-weight: 700; margin: 0 0 4px; }
+.vs-col.rdb .vs-label { color: var(--a3); }
+.vs-col.fs .vs-label { color: var(--a4); }
+.vs-col pre { margin: 0 0 10px; font-size: 12.5px; }
+.vs-note { font-size: 14px; line-height: 1.75; margin: 0 0 10px; }
+@media (max-width: 640px) {
+  .vs { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* 手順 */
+ol.flow { margin: 0 0 6px; padding-left: 1.4em; display: grid; gap: 4px; }
+ol.flow li { padding-left: 4px; }
+
+/* 注記。.here は「今ここ」の注記 */
+.note { border-left: 3px solid var(--accent); background: var(--surface); padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 14.5px; line-height: 1.75; margin: 12px 0 16px; }
+.note p:last-child { margin-bottom: 0; }
+.note ul { margin: 4px 0 0; padding-left: 1.2em; }
+.note.here { border-left-color: var(--a2); }
+
+/* 表。tr.now は「今ここ」の行 */
+.tablewrap { overflow-x: auto; margin: 12px 0 16px; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; line-height: 1.6; }
+th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+th { font-family: var(--font-display); font-size: 13px; color: var(--muted); font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
+tr.now td { background: var(--a2-soft); }
+table.grade td:nth-child(n+3) { text-align: center; white-space: nowrap; }
+table.grade th:nth-child(n+3) { text-align: center; }
+table.parts td:first-child { white-space: nowrap; }
+table.terms td:first-child { min-width: 9em; font-weight: 700; }
+table.terms td:last-child { font-size: 13px; color: var(--muted); min-width: 10em; }
+
+/* 確認用の問い */
+ol.check { padding-left: 1.4em; display: grid; gap: 8px; }
+ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
+
+@media (max-width: 640px) {
+  h2 { font-size: 21px; }
+  h2 .num { font-size: 19px; }
+  .cand { padding: 4px 12px 8px; }
+}
+</style>
+</head>
+<body>
+
+<main>
+  <header class="top">
+    <p class="eyebrow">Issue に紐づかない · 技術選定の学習メモ(推測)</p>
+    <h1>Firebase と Google Cloud に至る技術選定(推測)</h1>
+    <p class="lead">このプロジェクトでは、募集要項に Firebase があったことを理由に Firebase を選びました。このページでは、題材としてリベシティを取り上げ、「Rails、Firebase、Google Cloud」という組み合わせに至った技術選定の過程を、外から観察できた事実をもとに、推測で組み立て直します。AWS ではなく Google Cloud になった理由と、候補の選別の方法が中心です。</p>
+    <div class="note">
+      <p><strong>技術選定</strong>:サービスを作るときに、使う言語、フレームワーク、クラウド、外部のサービスを決めることです。</p>
+      <p><strong>マネージドサービス</strong>:サーバーの運用、増強、更新を、提供元(Google や AWS)が受け持つサービスです。使う側は、設定と料金の支払いだけを行います。</p>
+      <p><strong>プッシュ通知</strong>:アプリを開いていない会員のスマホに、OS を通して知らせを届けることです。iOS では APNs(Apple Push Notification service)、Android では FCM(Firebase Cloud Messaging)を通ります。</p>
+      <p><strong>リアルタイム配信</strong>:ある会員の投稿を、ほかの会員の画面に、再読み込みなしで、すぐに届けることです。このページでは、Firestore の機能の1つとして出てきます。</p>
+    </div>
+    <div class="answer">
+      <p><strong>要点</strong></p>
+      <ol>
+        <li>最初に「AWS か Google Cloud か」を比べたのではなく、先に「ログイン、プッシュ通知、データの保存と読み取りを何に任せるか」を決め、Firebase を選んだ結果として Google Cloud になった、と推測します。</li>
+        <li>Firebase の決め手は、少人数のチームでも、Web・iOS・Android の会員のログインとプッシュ通知を1つの製品でそろえ、告知の直後の読み取りの急増を Google のサーバーに受けてもらえる点だったと推測します。</li>
+        <li>Rails は、Firebase が苦手な処理(会員管理、決済、管理画面など、データを組み合わせて扱う処理)を補うために使っていると考えます。</li>
+      </ol>
+    </div>
+    <div class="answer">
+      <p>このページで分かること</p>
+      <ul>
+        <li>推測の材料にした、観察できた事実と、観察で直した推測(1章)</li>
+        <li>技術選定の5つの手順の全体の流れ(2章、図1)</li>
+        <li>要件と制約から、マネージドサービスに任せる部分を決める理由と、その言葉の意味(3章、図2)</li>
+        <li>3つの候補(Firebase、AWS Amplify、Rails だけ)の構成、強み、弱みと、選別の方法(4章、図3)</li>
+        <li>Firebase を選ぶと、クラウドが Google Cloud に決まる理由(5章、図4)</li>
+        <li>Firestore が JOIN と集計を苦手とする理由と、データを Firestore と RDB のどちらに置くかの判断基準(6章、図5)</li>
+        <li>Rails と Firebase のどちらが先かの、2つの仮説(6章)</li>
+        <li>このプロジェクトとの対応と、面接で質問するとよいこと(7章)</li>
+        <li>確認していないこと(8章)</li>
+      </ul>
+    </div>
+  </header>
+
+  <section id="start">
+    <h2><span class="num">1</span>出発点:観察できた事実</h2>
+    <p>推測の材料は、次の6つです。どれも、外から観察できた事実です。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>事実</th><th>観察した場所</th><th>分かること</th></tr></thead>
+        <tbody>
+          <tr><td>Web 版(レスポンシブ)と、iOS・Android のネイティブアプリがある</td><td>サービスの提供形態</td><td>同じ会員が、3種類の端末からログインする</td></tr>
+          <tr><td>募集要項に、Rails、Firebase、Google Cloud がある</td><td>募集要項</td><td>どこかで Firebase と Google Cloud を使っている</td></tr>
+          <tr><td>ログインのときに、<code>identitytoolkit.googleapis.com</code> への通信(<code>accounts:signInWithPassword</code>)がある</td><td>ブラウザの開発者ツールの Network タブ</td><td>メールアドレスとパスワードのログインを、<span class="t-a4">Firebase Authentication</span>(または同じ仕組みの Identity Platform)が処理している</td></tr>
+          <tr><td><code>firestore.googleapis.com</code> への通信(<code>Listen/channel</code>)がある</td><td>同上</td><td>ブラウザが <span class="t-a4">Cloud Firestore</span> と直接通信し、データを読んでいる</td></tr>
+          <tr><td>Web 版のタイムラインと通知は、再読み込みをすると新しいものが出る</td><td>Web 版の画面</td><td>観察した画面では、リアルタイム配信を使っていない</td></tr>
+          <tr><td>スマホのアプリには、通知が来ると画面に出る</td><td>スマホ</td><td>プッシュ通知の仕組みがある(Android では FCM を経由する)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note">
+      <p><strong>観察で直した推測</strong>:最初は、「<code>Listen/channel</code> の通信があるので、チャットなどのリアルタイム配信が選定の中心だった」と推測していました。しかし、Firestore の Web 用の SDK は、データを1回だけ読む場合にも <code>Listen/channel</code> の通信を使います。そのため、この通信だけでは、リアルタイム配信かどうかは分かりません。さらに、5行目の観察で、見た画面はリアルタイム配信ではないと分かりました。そこで、選定の中心は「ログイン、プッシュ通知、データの保存と読み取り」だったと考え直しました。</p>
+    </div>
+    <p>この6つを満たす技術選定の過程を、「筋の通った判断であれば、このような流れになる」という形で組み立て直します。実際の経緯は確認していません(8章)。</p>
+  </section>
+
+  <section id="map">
+    <h2><span class="num">2</span>全体の流れ:5つの手順</h2>
+    <p>推測した過程の中心は、<strong>クラウド(AWS か Google Cloud か)を最初に選んだのではなく、任せる製品を先に選び、その結果としてクラウドが決まった</strong>という順番です。図1は、その5つの手順と、各手順で決まることです。</p>
+    <figure>
+      <div class="figbox">
+        <svg class="mid" viewBox="0 0 720 408" role="img" aria-label="技術選定の5つの手順。手順1 要件と制約を書き出す、手順2 作る部分と任せる部分を分ける、手順3 任せる部分の候補を比べる(今ここ、4章で詳しく扱う)、手順4 クラウドを決める、手順5 Firebase の弱点を補う。それぞれの結果は、アプリと通知と読み取りの急増、3つをマネージドサービスに任せる、Firebase に決まる、Google Cloud に決まる、Rails と RDB を足す">
+          <defs>
+            <marker id="f1-a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a1"/></marker>
+          </defs>
+
+          <!-- 手順1 -->
+          <rect x="20" y="16" width="300" height="56" rx="8" class="bx-a1"/>
+          <text x="170" y="40" text-anchor="middle" class="b">手順1 要件と制約を書き出す</text>
+          <text x="170" y="60" text-anchor="middle" class="s">3章</text>
+          <line x1="320" y1="44" x2="396" y2="44" class="ln-a1" marker-end="url(#f1-a1)"/>
+          <rect x="400" y="16" width="300" height="56" rx="8" class="bx-a1"/>
+          <text x="550" y="40" text-anchor="middle" class="b">アプリ、通知、読み取りの急増</text>
+          <text x="550" y="60" text-anchor="middle" class="s">エンジニアが少ない</text>
+          <line x1="170" y1="72" x2="170" y2="92" class="ln-a1" marker-end="url(#f1-a1)"/>
+
+          <!-- 手順2 -->
+          <rect x="20" y="96" width="300" height="56" rx="8" class="bx-a1"/>
+          <text x="170" y="120" text-anchor="middle" class="b">手順2 作る部分と任せる部分を分ける</text>
+          <text x="170" y="140" text-anchor="middle" class="s">3章</text>
+          <line x1="320" y1="124" x2="396" y2="124" class="ln-a1" marker-end="url(#f1-a1)"/>
+          <rect x="400" y="96" width="300" height="56" rx="8" class="bx-a1"/>
+          <text x="550" y="120" text-anchor="middle" class="b">3つをマネージドサービスに任せる</text>
+          <text x="550" y="140" text-anchor="middle" class="s">ログイン、プッシュ通知、データの読み取り</text>
+          <line x1="170" y1="152" x2="170" y2="172" class="ln-a1" marker-end="url(#f1-a1)"/>
+
+          <!-- 手順3(今ここ) -->
+          <rect x="20" y="176" width="300" height="56" rx="8" class="bx-a2"/>
+          <text x="170" y="200" text-anchor="middle" class="b">手順3 任せる部分の候補を比べる</text>
+          <text x="170" y="220" text-anchor="middle" class="lab-here">今ここ:4章で詳しく扱う</text>
+          <line x1="320" y1="204" x2="396" y2="204" class="ln-a1" marker-end="url(#f1-a1)"/>
+          <rect x="400" y="176" width="300" height="56" rx="8" class="bx-a4"/>
+          <text x="550" y="200" text-anchor="middle" class="b">Firebase に決まる</text>
+          <text x="550" y="220" text-anchor="middle" class="s">3つの候補から選ぶ</text>
+          <line x1="170" y1="232" x2="170" y2="252" class="ln-a1" marker-end="url(#f1-a1)"/>
+
+          <!-- 手順4 -->
+          <rect x="20" y="256" width="300" height="56" rx="8" class="bx-a1"/>
+          <text x="170" y="280" text-anchor="middle" class="b">手順4 クラウドを決める</text>
+          <text x="170" y="300" text-anchor="middle" class="s">5章</text>
+          <line x1="320" y1="284" x2="396" y2="284" class="ln-a1" marker-end="url(#f1-a1)"/>
+          <rect x="400" y="256" width="300" height="56" rx="8" class="bx-a4"/>
+          <text x="550" y="280" text-anchor="middle" class="b">Google Cloud に決まる</text>
+          <text x="550" y="300" text-anchor="middle" class="s">Firebase に合わせる</text>
+          <line x1="170" y1="312" x2="170" y2="332" class="ln-a1" marker-end="url(#f1-a1)"/>
+
+          <!-- 手順5 -->
+          <rect x="20" y="336" width="300" height="56" rx="8" class="bx-a1"/>
+          <text x="170" y="360" text-anchor="middle" class="b">手順5 Firebase の弱点を補う</text>
+          <text x="170" y="380" text-anchor="middle" class="s">6章</text>
+          <line x1="320" y1="364" x2="396" y2="364" class="ln-a1" marker-end="url(#f1-a1)"/>
+          <rect x="400" y="336" width="300" height="56" rx="8" class="bx-a3"/>
+          <text x="550" y="360" text-anchor="middle" class="b">Rails と RDB を足す</text>
+          <text x="550" y="380" text-anchor="middle" class="s">会員管理、決済、管理画面など</text>
+        </svg>
+      </div>
+      <figcaption>図1:左が手順、右がその手順で決まることです。Google の製品が決まる手順は青、Rails が決まる手順は赤で示しました。クラウドが決まるのは手順4で、手順3で Firebase を選んだ後です。</figcaption>
+    </figure>
+    <ol class="flow">
+      <li>PdM とエンジニアが、事業の要件と、チームの制約を書き出す。</li>
+      <li>エンジニアが、自分たちで作る部分と、マネージドサービスに任せる部分を分ける。</li>
+      <li>エンジニアが、任せる部分の候補を、手順1の要件を評価の軸にして比べる。</li>
+      <li>エンジニアが、選んだ製品に合わせて、Rails を置くクラウドを決める。</li>
+      <li>エンジニアが、選んだ製品の弱点を補う仕組みを足す。</li>
+    </ol>
+  </section>
+
+  <section id="needs">
+    <h2><span class="num">3</span>手順1・2:要件を書き出し、任せる部分を決める</h2>
+    <p>この章では、4章の比較の前提になる2つのことを決めます。手順1で「何が必要で、何が足りないか」を書き出し、手順2で「何を外に任せるか」を決めます。4章の評価の軸と重みは、この章の内容から決まります。</p>
+
+    <h3>手順1:要件と制約</h3>
+    <p><strong>要件</strong>は、サービスが満たす必要があることです。会員や事業の側から見た「何ができる必要があるか」にあたります。<strong>制約</strong>は、選べる範囲を狭める条件です。チームの人数やスキル、予算、期限などがあたります。技術選定では、要件が「候補に求めること」を決め、制約が「どの求めることを重く見るか」を決めます。</p>
+    <p>PdM(プロダクトマネージャー)であれば、最初に次の内容を整理したと推測します。右の列は、4章の比較で、どの評価の軸になるかです。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>種類</th><th>内容(推測)</th><th>4章の評価の軸</th></tr></thead>
+        <tbody>
+          <tr><td>要件</td><td>Web・iOS・Android の3種類の端末で、同じ会員としてログインできる</td><td>ネイティブアプリへの対応</td></tr>
+          <tr><td>要件</td><td>スマホのアプリに、プッシュ通知を届ける</td><td>ネイティブアプリへの対応</td></tr>
+          <tr><td>要件</td><td>YouTube などで告知した直後に、会員とアクセス(特に、タイムラインなどの読み取り)が一気に増える</td><td>運用の手間</td></tr>
+          <tr><td>要件</td><td>会員管理や決済のように、会員のデータを組み合わせて扱う処理がある</td><td>複雑なデータの扱い</td></tr>
+          <tr><td>制約</td><td>エンジニアが少なく、インフラを専任で担当する人がいない</td><td>運用の手間、情報と人材</td></tr>
+          <tr><td>制約</td><td>早く公開する必要がある</td><td>公開までの速さ</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h4>表の言葉</h4>
+    <div class="tablewrap">
+      <table class="terms">
+        <thead><tr><th>言葉</th><th>意味</th><th>選別との関係</th></tr></thead>
+        <tbody>
+          <tr><td>PdM(プロダクトマネージャー)</td><td>何を作るか、どの順番で作るかを決める役割です。</td><td>要件を書き出す担当</td></tr>
+          <tr><td>ネイティブアプリ</td><td>App Store や Google Play から入れる、iOS・Android 向けのアプリです。ブラウザで開く Web 版と違い、プッシュ通知を受け取れます。</td><td>Web・iOS・Android の3種類で、同じ仕組みが必要になる</td></tr>
+          <tr><td>アクセスの急増(スパイク)</td><td>短い時間に、リクエストが普段の何倍にも増えることです。告知の直後や、イベントの開始時に起きます。</td><td>急増を、誰のサーバーが受けるかが問題になる(図2)</td></tr>
+          <tr><td>読み取り</td><td>保存されたデータを取り出して、画面に表示することです。タイムラインや通知の一覧を開くたびに起きます。書き込み(投稿など)より、回数がずっと多くなります。</td><td>急増の大部分は、読み取りの急増になる</td></tr>
+          <tr><td>インフラ</td><td>アプリが動く土台です。サーバー、ネットワーク、データベースなどを指します。</td><td>専任がいないと、運用の手間が重い候補を選べない</td></tr>
+          <tr><td>評価の軸</td><td>候補を比べるときの観点です。4章では、6つの軸に重みを付けて比べます。</td><td>要件の表の右の列が、そのまま軸になる</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>手順2:自分たちで作る部分と、任せる部分</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>部分</th><th>決定</th><th>理由</th></tr></thead>
+        <tbody>
+          <tr><td>コミュニティの機能(タイムラインの画面、会員向けのコンテンツなど)</td><td><span class="t-a2">自分たちで作る</span></td><td>サービスの価値そのもので、他社との差になる</td></tr>
+          <tr><td>会員管理、決済、管理画面</td><td><span class="t-a2">自分たちで作る</span></td><td>事業ごとに規則が違い、既製品では合わない</td></tr>
+          <tr><td>ログイン</td><td>任せる</td><td>どのサービスにも必要で、作り込んでも差にならない</td></tr>
+          <tr><td>プッシュ通知</td><td>任せる</td><td>同上</td></tr>
+          <tr><td>データの保存と読み取りの仕組み(サーバーとデータベース)</td><td>任せる</td><td>同上。画面は自分たちで作るが、データを保存して返す仕組みは差にならない</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>結論から言うと、<strong>他社との差にならず、自分たちで作ると運用が重い3つ(ログイン、プッシュ通知、データの保存と読み取り)を、マネージドサービスに任せる</strong>と決めたと推測します。理由は3つです。以下、理由ごとに、選別のポイントになる言葉を説明します。</p>
+
+    <h3>理由1:作り込んでも、会員にとっての価値は増えない</h3>
+    <p><strong>他社との差(差別化)</strong>とは、会員がほかのサービスではなく、このサービスを選ぶ理由になる部分です。リベシティであれば、コミュニティの中身や、会員向けのコンテンツがあたると考えます。</p>
+    <p>ログイン、プッシュ通知、データを保存して返す仕組みは、正しく動くことが当たり前の機能です。動かなければ会員は困りますが、ほかのサービスより優れていても、それを理由に入会する会員はいません。そのため、ここに開発の時間を使っても、他社との差は広がりません。</p>
+
+    <h3>理由2:自分たちで作ると、運用が終わらない</h3>
+    <p><strong>運用</strong>とは、公開した後も、サービスを動かし続けるための作業です。監視、障害への対応、サーバーの増強、ソフトウェアの更新などがあたります。開発は公開で一区切りがつきますが、運用はサービスを続ける限り終わりません。3つの機能を自分たちで作った場合と、任せた場合では、自分たちが担当する運用が次のように変わります。</p>
+    <div class="tablewrap">
+      <table class="parts">
+        <thead><tr><th>機能</th><th>自分たちで作ると、自分たちが担当すること</th><th>任せると、自分たちが担当すること</th></tr></thead>
+        <tbody>
+          <tr><td>ログイン</td><td>パスワードをハッシュ化して保管する。総当たり攻撃を防ぐ。パスワードの再設定のメールを送る。漏えいしたときに対応する</td><td>ログインの方法の設定と、ID トークンの検証だけ。パスワードの保管と防御は、提供元が担当する</td></tr>
+          <tr><td>プッシュ通知</td><td>端末ごとのデバイストークンを保存し、無効になったものを消す。APNs の認証キーを管理し、APNs と FCM の両方へ送る</td><td>デバイストークンを保存し、FCM の API に送るだけ。iOS への送信(APNs)は、FCM が代わりに行う</td></tr>
+          <tr><td>データの読み取り</td><td>読み取りの API を書く。読み取りのたびに、Rails の API と DB を通す。急増に合わせて、Rails の台数と DB の接続数を調整する</td><td>データの形の設計と、セキュリティルールだけ。読み取りを受けて増強するのは、提供元(図2)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>3つのうち、告知の直後の急増の影響を最も受けるのは、データの読み取りです。図2は、会員の端末からの読み取りを、誰のサーバーが受けるかを並べたものです。</p>
+    <figure>
+      <div class="figbox">
+        <svg class="mid" viewBox="0 0 760 384" role="img" aria-label="読み取りの急増を誰のサーバーが受けるかの比較。Rails の API を経由する場合、Web のブラウザ、iOS のアプリ、Android のアプリの読み取りは、すべて自分たちのサーバーの Rails の API と RDB を通る。急増に合わせて、Rails の台数と DB の接続数を自分たちで調整する。Firestore から直接読む場合、同じ3つの端末が Cloud Firestore から直接読み、読み取りを受けて増強するのは Google のサーバーになる。読める範囲はセキュリティルールで決める">
+          <defs>
+            <marker id="f2-a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a1"/></marker>
+            <marker id="f2-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a2"/></marker>
+          </defs>
+
+          <!-- 【Rails の API を経由】 -->
+          <rect x="8" y="16" width="744" height="168" rx="12" class="bx-frame"/>
+          <text x="24" y="36" class="b">【自分たちで作る:Rails の API を経由】</text>
+          <rect x="40" y="52" width="140" height="30" rx="6" class="bx-a1"/>
+          <text x="110" y="72" text-anchor="middle">Web のブラウザ</text>
+          <rect x="40" y="92" width="140" height="30" rx="6" class="bx-a1"/>
+          <text x="110" y="112" text-anchor="middle">iOS のアプリ</text>
+          <rect x="40" y="132" width="140" height="30" rx="6" class="bx-a1"/>
+          <text x="110" y="152" text-anchor="middle">Android のアプリ</text>
+
+          <rect x="300" y="60" width="170" height="92" rx="8" class="bx-a2"/>
+          <text x="385" y="100" text-anchor="middle" class="b">Rails の API</text>
+          <text x="385" y="120" text-anchor="middle" class="s">自分たちのサーバー</text>
+
+          <line x1="184" y1="67" x2="296" y2="90" class="ln-a1" marker-start="url(#f2-a1)" marker-end="url(#f2-a1)"/>
+          <line x1="184" y1="107" x2="296" y2="106" class="ln-a1" marker-start="url(#f2-a1)" marker-end="url(#f2-a1)"/>
+          <line x1="184" y1="147" x2="296" y2="122" class="ln-a1" marker-start="url(#f2-a1)" marker-end="url(#f2-a1)"/>
+          <text x="240" y="60" text-anchor="middle" class="s">読み取り</text>
+
+          <rect x="540" y="74" width="170" height="64" rx="8" class="bx-a2"/>
+          <text x="625" y="101" text-anchor="middle" class="b">RDB</text>
+          <text x="625" y="121" text-anchor="middle" class="s">Cloud SQL など</text>
+          <line x1="474" y1="106" x2="536" y2="106" class="ln-a2" marker-start="url(#f2-a2)" marker-end="url(#f2-a2)"/>
+
+          <text x="300" y="174" class="s">急増に合わせて、Rails の台数と DB の接続数を自分たちで調整する</text>
+
+          <!-- 【Firestore から直接読む】 -->
+          <rect x="8" y="200" width="744" height="168" rx="12" class="bx-frame"/>
+          <text x="24" y="220" class="b">【任せる:Firestore から直接読む】</text>
+          <rect x="40" y="236" width="140" height="30" rx="6" class="bx-a1"/>
+          <text x="110" y="256" text-anchor="middle">Web のブラウザ</text>
+          <rect x="40" y="276" width="140" height="30" rx="6" class="bx-a1"/>
+          <text x="110" y="296" text-anchor="middle">iOS のアプリ</text>
+          <rect x="40" y="316" width="140" height="30" rx="6" class="bx-a1"/>
+          <text x="110" y="336" text-anchor="middle">Android のアプリ</text>
+
+          <rect x="300" y="244" width="170" height="92" rx="8" class="bx-a4"/>
+          <text x="385" y="284" text-anchor="middle" class="b">Cloud Firestore</text>
+          <text x="385" y="304" text-anchor="middle" class="s">Google のサーバー</text>
+
+          <line x1="184" y1="251" x2="296" y2="274" class="ln-a1" marker-start="url(#f2-a1)" marker-end="url(#f2-a1)"/>
+          <line x1="184" y1="291" x2="296" y2="290" class="ln-a1" marker-start="url(#f2-a1)" marker-end="url(#f2-a1)"/>
+          <line x1="184" y1="331" x2="296" y2="306" class="ln-a1" marker-start="url(#f2-a1)" marker-end="url(#f2-a1)"/>
+          <text x="240" y="244" text-anchor="middle" class="s">読み取り</text>
+
+          <text x="500" y="276" class="s">読み取りを受け、増強するのは</text>
+          <text x="500" y="292" class="s">Google のサーバー</text>
+          <text x="500" y="320" class="s">読める範囲は、セキュリティルールで決める</text>
+        </svg>
+      </div>
+      <figcaption>図2:線は、読み取りのリクエストとレスポンスです。上の段では、すべての読み取りが自分たちの Rails の API と RDB を通ります。そのため、告知の直後には、Rails の台数と DB の接続数が足りるかを、自分たちで確認して調整する必要があります。このプロジェクトでも、Issue #35 のノート <a href="035-cloud-run-scaling.html">035-cloud-run-scaling.html</a> で扱った問題です。下の段では、端末が Firestore から直接読み、読み取りを受けて増強するのは Google のサーバーです。代わりに、誰が何を読めるかを、セキュリティルールで正しく決める必要があります。</figcaption>
+    </figure>
+    <h4>理由2の言葉</h4>
+    <div class="tablewrap">
+      <table class="terms">
+        <thead><tr><th>言葉</th><th>意味</th><th>選別との関係</th></tr></thead>
+        <tbody>
+          <tr><td>ハッシュ化</td><td>パスワードを、元に戻せない値に変換して保存することです。DB の中身が漏えいしても、元のパスワードは分かりません。Devise は bcrypt という方式でハッシュ化します。</td><td>自分たちで作ると、正しく保管する責任が自分たちに残る</td></tr>
+          <tr><td>総当たり攻撃</td><td>パスワードを片端から試して、ログインを試みる攻撃です。試行の回数の制限などで防ぎます。</td><td>防御の仕組みも、自分たちで用意する</td></tr>
+          <tr><td>デバイストークン</td><td>プッシュ通知の宛先として、端末のアプリごとに発行される文字列です。APNs や FCM が発行します。アプリを消すと無効になります。</td><td>どの候補でも保存は必要。無効になったものの整理は、FCM が助ける</td></tr>
+          <tr><td>APNs の認証キー</td><td>サーバーが APNs に通知を送るときに、送り主であることを証明する鍵です。Apple の開発者アカウントで発行します。</td><td>FCM に任せると、鍵を Firebase に登録するだけで済む</td></tr>
+          <tr><td>API</td><td>プログラムから、別のプログラムの機能を呼び出すための窓口です。ここでは、端末からのリクエストを受けて、DB のデータを返す Rails のコードを指します。</td><td>自分たちで作ると、読み取りのたびに通る場所になる(図2)</td></tr>
+          <tr><td>DB の接続数</td><td>Rails が DB と同時に開いている接続の数です。DB の側に上限があり、Rails の台数を増やすと、接続数も増えます。</td><td>急増に合わせて Rails を増やすと、DB の上限に当たる</td></tr>
+          <tr><td>増強(スケールアウト)</td><td>サーバーの台数を増やして、受けられる量を増やすことです。</td><td>自分たちで作ると、増やす判断と作業が自分たちに残る</td></tr>
+          <tr><td>セキュリティルール</td><td>Firestore で、誰がどのデータを読み書きしてよいかを決める設定です。端末が直接読むので、Rails の API の代わりに、このルールがデータを守ります。</td><td>任せる場合に、自分たちに残る責任</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>理由3:任せる損は、初期には小さい</h3>
+    <p>任せる損は、<strong>料金</strong>と<strong>依存(ロックイン)</strong>の2つです。</p>
+    <ul>
+      <li><strong>料金</strong>:マネージドサービスの多くは<strong>従量課金</strong>です。従量課金とは、使った量(会員数、読み書きの回数、送った通知の数など)に応じて払う料金のことです。会員が少ない初期は使う量が少ないので、料金も小さく、無料の範囲に収まることもあります。料金が大きくなるのは、会員が増えて、サービスが成長した後です。</li>
+      <li><strong>依存(ロックイン)</strong>:特定の会社の製品に合わせて作ったために、ほかの製品へ移るのが難しくなることです。Firebase であれば、ログインの会員の情報と、Firestore のデータの形が、Firebase に合わせたものになります。依存が問題になるのは、料金が上がった、機能が足りないなどの理由で移りたくなったときです。初期には、まだその状況は来ていません。</li>
+    </ul>
+    <p>どちらの損も、サービスが続いて成長した後に大きくなります。初期のチームにとっては、「まず公開して、サービスを続けられるか」の方が先の問題です。</p>
+
+    <h3>手順2のまとめ</h3>
+    <p>得は「少人数のチームが、運用の重い3つの機能を手放し、コミュニティの機能に集中できる」こと、損は「成長した後の料金と依存」です。この決定で、手順3で比べるもの(3つの機能を任せる先)が決まります。また、理由2の運用の重さが、4章の評価の軸「運用の手間」の重みが高い理由になります。</p>
+  </section>
+
+  <section id="compare">
+    <h2><span class="num">4</span>手順3:任せる部分の候補を比べる(選別の方法)</h2>
+    <div class="note here"><p>今ここ:図1の手順3です。このページで最も詳しく扱う章です。</p></div>
+    <p>候補は3つです。3つの違いは、<strong>ログイン、プッシュ通知、データの保存と読み取りの3つを、誰が運用するか</strong>です。【Firebase】では Google が、【AWS Amplify】では AWS が運用し、【Rails だけ】では自分たちが運用します。図3は、3つの仕組みを、それぞれの候補で何が受け持つかを並べたものです。</p>
+    <figure>
+      <div class="figbox">
+        <svg class="wide" viewBox="0 0 806 362" role="img" aria-label="3つの候補の比較。Firebase では、ログインを Firebase Authentication、データの読み取りを Cloud Firestore、プッシュ通知を FCM が受け持ち、端末の SDK がそろい、サーバーは Google が運用する。AWS Amplify では、Amazon Cognito、AWS AppSync と DynamoDB、Amazon SNS などが受け持ち、SDK はそろい、AWS が運用する。Rails だけでは、Devise、Rails の API と RDB、gem の rpush などを使い、端末の SDK はなく、サーバーは自分たちが運用する">
+          <!-- 列の見出し -->
+          <text x="243" y="34" text-anchor="middle" class="b">【Firebase】</text>
+          <text x="465" y="34" text-anchor="middle" class="b">【AWS Amplify】</text>
+          <text x="687" y="34" text-anchor="middle" class="b">【Rails だけ】</text>
+
+          <!-- ログイン -->
+          <text x="16" y="78" class="b">ログイン</text>
+          <text x="16" y="96" class="s">会員を確認する</text>
+          <rect x="136" y="56" width="214" height="52" rx="8" class="bx-a4"/>
+          <text x="243" y="78" text-anchor="middle" class="b">Firebase Authentication</text>
+          <text x="243" y="96" text-anchor="middle" class="s">パスワードは Google 側に保存</text>
+          <rect x="358" y="56" width="214" height="52" rx="8" class="bx-a5"/>
+          <text x="465" y="78" text-anchor="middle" class="b">Amazon Cognito</text>
+          <text x="465" y="96" text-anchor="middle" class="s">パスワードは AWS 側に保存</text>
+          <rect x="580" y="56" width="214" height="52" rx="8" class="bx-a2"/>
+          <text x="687" y="78" text-anchor="middle" class="b">Devise</text>
+          <text x="687" y="96" text-anchor="middle" class="s">パスワードを自分の DB に保存</text>
+
+          <!-- データの読み取り -->
+          <text x="16" y="138" class="b">データの読み取り</text>
+          <text x="16" y="156" class="s">画面に表示する</text>
+          <rect x="136" y="116" width="214" height="52" rx="8" class="bx-a4"/>
+          <text x="243" y="138" text-anchor="middle" class="b">Cloud Firestore</text>
+          <text x="243" y="156" text-anchor="middle" class="s">端末が直接読み書きする</text>
+          <rect x="358" y="116" width="214" height="52" rx="8" class="bx-a5"/>
+          <text x="465" y="138" text-anchor="middle" class="b">AWS AppSync + DynamoDB</text>
+          <text x="465" y="156" text-anchor="middle" class="s">GraphQL の API を経由する</text>
+          <rect x="580" y="116" width="214" height="52" rx="8" class="bx-a2"/>
+          <text x="687" y="138" text-anchor="middle" class="b">Rails の API + RDB</text>
+          <text x="687" y="156" text-anchor="middle" class="s">API を自分で書き、運用する</text>
+
+          <!-- プッシュ通知 -->
+          <text x="16" y="198" class="b">プッシュ通知</text>
+          <text x="16" y="216" class="s">スマホに知らせる</text>
+          <rect x="136" y="176" width="214" height="52" rx="8" class="bx-a4"/>
+          <text x="243" y="198" text-anchor="middle" class="b">FCM</text>
+          <text x="243" y="216" text-anchor="middle" class="s">iOS・Android・Web へ送る</text>
+          <rect x="358" y="176" width="214" height="52" rx="8" class="bx-a5"/>
+          <text x="465" y="198" text-anchor="middle" class="b">Amazon SNS など</text>
+          <text x="465" y="216" text-anchor="middle" class="s">Android は FCM を経由する</text>
+          <rect x="580" y="176" width="214" height="52" rx="8" class="bx-a2"/>
+          <text x="687" y="198" text-anchor="middle" class="b">gem(rpush など)</text>
+          <text x="687" y="216" text-anchor="middle" class="s">APNs と FCM へ自分で送る</text>
+
+          <!-- 端末の SDK -->
+          <text x="16" y="258" class="b">端末の SDK</text>
+          <text x="16" y="276" class="s">Web・iOS・Android</text>
+          <rect x="136" y="236" width="214" height="52" rx="8" class="bx-a4"/>
+          <text x="243" y="258" text-anchor="middle" class="b">そろっている</text>
+          <text x="243" y="276" text-anchor="middle" class="s">Web・iOS・Android・Flutter</text>
+          <rect x="358" y="236" width="214" height="52" rx="8" class="bx-a5"/>
+          <text x="465" y="258" text-anchor="middle" class="b">そろっている</text>
+          <text x="465" y="276" text-anchor="middle" class="s">Amplify のライブラリ</text>
+          <rect x="580" y="236" width="214" height="52" rx="8" class="bx-a2"/>
+          <text x="687" y="258" text-anchor="middle" class="b">ない</text>
+          <text x="687" y="276" text-anchor="middle" class="s">アプリ側の処理を自分で書く</text>
+
+          <!-- サーバーの運用 -->
+          <text x="16" y="318" class="b">サーバーの運用</text>
+          <text x="16" y="336" class="s">増強と障害対応</text>
+          <rect x="136" y="296" width="214" height="52" rx="8" class="bx-a4"/>
+          <text x="243" y="318" text-anchor="middle" class="b">Google</text>
+          <text x="243" y="336" text-anchor="middle" class="s">自動で増強される</text>
+          <rect x="358" y="296" width="214" height="52" rx="8" class="bx-a5"/>
+          <text x="465" y="318" text-anchor="middle" class="b">AWS</text>
+          <text x="465" y="336" text-anchor="middle" class="s">自動で増強される</text>
+          <rect x="580" y="296" width="214" height="52" rx="8" class="bx-a2"/>
+          <text x="687" y="318" text-anchor="middle" class="b">自分たち</text>
+          <text x="687" y="336" text-anchor="middle" class="s">台数と DB の接続数を管理する</text>
+        </svg>
+      </div>
+      <figcaption>図3:箱の色は、誰が運用するかを示します。青は Google、緑は AWS、紫は自分たちです。【Rails だけ】は、すべての行が紫になります。どの候補でも、iOS への通知は APNs を、Android への通知は FCM を通ります。</figcaption>
+    </figure>
+
+    <h3>候補1:【Firebase】</h3>
+    <div class="cand a4">
+      <h4>構成</h4>
+      <div class="tablewrap">
+        <table class="parts">
+          <thead><tr><th>受け持つこと</th><th>製品</th><th>説明</th></tr></thead>
+          <tbody>
+            <tr><td>ログイン</td><td><span class="t-a4">Firebase Authentication</span></td><td>メールアドレスとパスワード、Google、Apple などでのログイン。発行した ID トークンを、Rails が検証できる</td></tr>
+            <tr><td>データの保存と読み取り</td><td><span class="t-a4">Cloud Firestore</span></td><td>ドキュメント型の NoSQL データベース(6章)。端末が直接読み書きする。誰が何を読み書きしてよいかは、セキュリティルールで決める。変更を待ち受けるリアルタイム配信もできる</td></tr>
+            <tr><td>プッシュ通知</td><td><span class="t-a4">FCM</span></td><td>1つの API で、Android、Web、iOS(APNs を経由)へ送る</td></tr>
+            <tr><td>アプリの運用</td><td><span class="t-a4">Crashlytics</span>、<span class="t-a4">Remote Config</span></td><td>アプリのクラッシュの報告。アプリの設定を、ストアの審査なしで変える</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h4>強み</h4>
+      <ul>
+        <li>Web、iOS、Android(Flutter も)の SDK が、1つの製品でそろう。どの端末でログインしても、同じユーザー ID になる。</li>
+        <li>端末が Firestore から直接読むので、読み取りのための API を Rails に作らなくて済む。</li>
+        <li>サーバーの増強は Google が受け持つ。告知の直後の急増にも、事前の準備が少なくて済む。</li>
+        <li>必要になれば、同じ Firestore で、リアルタイム配信もできる。</li>
+        <li>無料のプラン(Spark)で始め、使った分だけ払うプラン(Blaze)に移れる。</li>
+        <li>日本語の記事や書籍が多い。</li>
+      </ul>
+      <h4>弱み</h4>
+      <ul>
+        <li>Firestore では、複数のコレクションを結合する検索(JOIN)ができず、複雑な集計も苦手。</li>
+        <li>Firestore は、ドキュメントの読み取りと書き込みの回数で課金される。画面を開くたびに大量のドキュメントを読む設計にすると、費用が増える。</li>
+        <li>端末が直接読み書きするため、セキュリティルールの誤りが、そのまま情報漏えいにつながる。</li>
+        <li>Google への依存(ロックイン)が強い。やめるときは、ログインとデータの読み書きを作り直す。</li>
+      </ul>
+      <h4>向いている場面</h4>
+      <p>少人数のチームで、モバイルアプリがあり、読み取りが多いサービス。</p>
+    </div>
+
+    <h3>候補2:【AWS Amplify】</h3>
+    <div class="cand a5">
+      <p class="intro">AWS Amplify は1つの製品ではありません。AWS の複数の製品を組み合わせて設定し、アプリから使うための道具(ライブラリと CLI)です。</p>
+      <h4>構成</h4>
+      <div class="tablewrap">
+        <table class="parts">
+          <thead><tr><th>受け持つこと</th><th>製品</th><th>説明</th></tr></thead>
+          <tbody>
+            <tr><td>ログイン</td><td><span class="t-a5">Amazon Cognito</span></td><td>ユーザープールで会員を管理し、トークンを発行する</td></tr>
+            <tr><td>データの読み取り</td><td><span class="t-a5">AWS AppSync</span></td><td>GraphQL の API。端末はこの API を通して読み書きする。subscription という仕組みで、リアルタイム配信もできる</td></tr>
+            <tr><td>データの保存</td><td><span class="t-a5">Amazon DynamoDB</span></td><td>キーで読み書きする NoSQL データベース(6章)</td></tr>
+            <tr><td>プッシュ通知</td><td><span class="t-a5">Amazon SNS</span> など</td><td>iOS へは APNs、Android へは FCM を経由して届ける</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h4>強み</h4>
+      <ul>
+        <li>AWS のほかの製品(Amazon RDS、AWS Lambda、Amazon S3 など)と、同じ AWS アカウントにまとめられる。</li>
+        <li>製品ごとに、自動で増強される。</li>
+        <li>AWS を経験したエンジニアは多い。</li>
+      </ul>
+      <h4>弱み</h4>
+      <ul>
+        <li>組み合わせる製品が多く、設定と習得に時間がかかる。Cognito の設定は分かりにくい、という評判が多い(8章)。</li>
+        <li>AppSync を使うには、GraphQL を習得する必要がある。</li>
+        <li>DynamoDB も JOIN ができず、Firestore と同じ弱点がある。</li>
+        <li>Amplify についての日本語の情報は、Firebase より少ない。</li>
+      </ul>
+      <h4>向いている場面</h4>
+      <p>すでに AWS でサービスを運用していて、AWS の経験者がいるチーム。</p>
+    </div>
+
+    <h3>候補3:【Rails だけ】</h3>
+    <div class="cand a2">
+      <h4>構成</h4>
+      <div class="tablewrap">
+        <table class="parts">
+          <thead><tr><th>受け持つこと</th><th>使うもの</th><th>説明</th></tr></thead>
+          <tbody>
+            <tr><td>ログイン</td><td>Devise</td><td>メールアドレスとパスワードのログイン。Web は Cookie のセッションを使う。ネイティブアプリ向けには、トークン方式(gem の devise_token_auth や、JWT の自作)を足す</td></tr>
+            <tr><td>データの読み取り</td><td>Rails の API</td><td>端末は、Rails の API を通して読み書きする。API は自分たちで書く</td></tr>
+            <tr><td>データの保存</td><td>PostgreSQL、MySQL</td><td>RDB。JOIN や集計が得意</td></tr>
+            <tr><td>プッシュ通知</td><td>gem(rpush など)</td><td>APNs と FCM へ、自分たちのサーバーから送る</td></tr>
+            <tr><td>リアルタイム配信(必要になったら)</td><td>Action Cable</td><td>Rails 標準の WebSocket。サーバーの間の中継に Redis を使う(Rails 8 からは、DB を使う Solid Cable もある)</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h4>強み</h4>
+      <ul>
+        <li>コードと RDB が1つにまとまり、データの整合性を保ちやすい。</li>
+        <li>Rails のエンジニアであれば、新しく覚えることが少ない。</li>
+        <li>特定のクラウドへの依存が小さい。</li>
+      </ul>
+      <h4>弱み</h4>
+      <ul>
+        <li>すべての読み取りが Rails と DB を通るため、告知の直後の急増に合わせて、Rails の台数と DB の接続数を、自分たちで調整する必要がある(図2)。</li>
+        <li>パスワードを自分たちの DB に保存する。ハッシュ化は Devise が行うが、漏えいしたときの責任は自分たちにある。</li>
+        <li>ネイティブアプリ向けのログイン(トークンの発行、更新、失効)と、アプリ側の通信の処理を、自分たちで作る必要がある。</li>
+        <li>プッシュ通知の送信と、デバイストークンの管理を、自分たちで運用する必要がある。</li>
+      </ul>
+      <h4>向いている場面</h4>
+      <p>Web が中心で、アクセスの急増が小さく、Rails に強いチーム。</p>
+    </div>
+
+    <h3>比べなかった候補</h3>
+    <ul>
+      <li><strong>Supabase</strong>:PostgreSQL をもとに、ログイン、データベース、ストレージをまとめて提供するサービスです。RDB なので JOIN が使えます。ただし、公開の時期によっては、まだ選択肢として成熟していなかった可能性があります(8章)。</li>
+      <li><strong>Auth0 + OneSignal などの組み合わせ</strong>:ログインとプッシュ通知を、別々の会社のサービスに任せる方法です。製品と請求先が増え、データの読み取りは、自分たちの API で受ける必要があります。</li>
+    </ul>
+
+    <h3>選別の方法:足切りと重み付け</h3>
+    <p>候補の選別は、2段階で行ったと推測します。</p>
+    <ol class="flow">
+      <li><strong>足切り:</strong>必須の条件を満たさない候補を落とします。必須の条件は「Web・iOS・Android で同じ会員がログインでき、プッシュ通知を送れること」です。【Rails だけ】も、自分たちで作れば満たせるため、この段階では3つとも残ります。</li>
+      <li><strong>重み付け:</strong>3章の要件から、評価の軸ごとに重みを決め、候補を比べます。</li>
+    </ol>
+    <div class="tablewrap">
+      <table class="grade">
+        <thead><tr><th>評価の軸</th><th>重みの理由(3章の要件)</th><th>重み</th><th>Firebase</th><th>AWS Amplify</th><th>Rails だけ</th></tr></thead>
+        <tbody>
+          <tr><td>運用の手間</td><td>読み取りの急増。インフラの専任がいない</td><td>高</td><td>◎</td><td>○</td><td>△</td></tr>
+          <tr><td>公開までの速さ</td><td>早く公開する必要がある</td><td>高</td><td>◎</td><td>○</td><td>○</td></tr>
+          <tr><td>ネイティブアプリへの対応</td><td>3種類の端末でのログインと、プッシュ通知</td><td>高</td><td>◎</td><td>○</td><td>△</td></tr>
+          <tr><td>複雑なデータの扱い</td><td>会員管理、決済。ただし手順5で補える</td><td>中</td><td>△</td><td>△</td><td>◎</td></tr>
+          <tr><td>情報と人材</td><td>エンジニアが少ない</td><td>中</td><td>◎</td><td>○</td><td>◎</td></tr>
+          <tr><td>依存(ロックイン)の小ささ</td><td>初期は、サービスを続けられるかの方が先</td><td>低</td><td>△</td><td>△</td><td>◎</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>◎○△は私の推測による評価で、当時の担当者の評価ではありません。</p>
+    <p>結論から言うと、<strong>重みが高い3つの軸で、すべて◎になるのは【Firebase】だけ</strong>です。理由は3つです。</p>
+    <ol class="flow">
+      <li><strong>【Rails だけ】は、重みが高い軸で△が2つある。</strong>運用の手間とネイティブアプリへの対応は、少人数のチームにとって、公開後もずっと続く負担です。</li>
+      <li><strong>【AWS Amplify】は、【Firebase】より◎になる軸がない。</strong>AWS をすでに使っているという前提がなければ、組み合わせる製品が多い分だけ、手間が増えます。</li>
+      <li><strong>【Firebase】の△は、後から補える、または初期には重くない。</strong>複雑なデータの扱いは手順5で Rails を足して補えます。依存は、サービスが続いた後に問題になります。</li>
+    </ol>
+    <p>つまり、得は「少人数のチームが、運用せずに3つの仕組みを全端末にそろえられる」こと、損は「複雑なデータの扱いを別に用意すること」と「Google への依存」です。前者の損への対応が、手順5(6章)です。</p>
+
+    <h3>条件が変われば、結論も変わる</h3>
+    <p>重みは、要件と制約から決まります。そのため、条件が違えば、同じ比較から別の結論が出ます。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>条件</th><th>選ぶもの</th><th>理由</th></tr></thead>
+        <tbody>
+          <tr><td>すでに AWS でサービスを運用している</td><td><span class="t-a5">AWS Amplify</span>、または Cognito などの個別の製品</td><td>権限と請求を AWS にまとめる得が、Firebase の手軽さより大きい</td></tr>
+          <tr><td>Web だけで、プッシュ通知が不要</td><td><span class="t-a3">Rails だけ</span></td><td>ネイティブアプリへの対応の重みがなくなり、1つのコードベースの方が単純</td></tr>
+          <tr><td>データの検索と集計が、サービスの中心</td><td><span class="t-a3">Rails だけ</span>(プッシュ通知だけ <span class="t-a4">FCM</span> を使う)</td><td>Firestore の弱点が、中心の機能に当たる</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="cloud">
+    <h2><span class="num">5</span>手順4:クラウドが Google Cloud に決まる</h2>
+    <p>手順3で Firebase を選んだ時点で、Rails をどこに置くかは、ほぼ決まります。2つの置き場所の違いは、<strong>Rails と Firebase が、同じ Google Cloud のプロジェクトの中にあるかどうか</strong>です。図4は、Rails を Google Cloud に置く場合と、AWS に置く場合を並べたものです。</p>
+    <figure>
+      <div class="figbox">
+        <svg class="mid" viewBox="0 0 760 472" role="img" aria-label="Rails の置き場所の比較。Google Cloud に置く場合、Cloud Run と Cloud Firestore と FCM が同じ Google Cloud のプロジェクトにあり、Rails は Admin SDK で Firestore を読み書きし、FCM で通知を送る。認証はサービスアカウントの権限で行い、鍵ファイルは不要。AWS に置く場合、Amazon ECS などで動く Rails が、クラウドをまたいで Firestore と FCM を呼ぶ。認証には鍵ファイルか Workload Identity 連携が必要で、IAM と請求が2か所に分かれる">
+          <defs>
+            <marker id="f4-a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a3"/></marker>
+          </defs>
+
+          <!-- 【Google Cloud に置く】 -->
+          <rect x="8" y="16" width="744" height="228" rx="12" class="bx-frame"/>
+          <text x="24" y="36" class="b">【Google Cloud に置く】</text>
+          <rect x="20" y="48" width="720" height="184" rx="10" class="bx-frame"/>
+          <text x="32" y="66" class="s">Google Cloud のプロジェクト(= Firebase のプロジェクト)</text>
+
+          <rect x="40" y="78" width="150" height="96" rx="8" class="bx-a3"/>
+          <text x="115" y="120" text-anchor="middle" class="b">Cloud Run</text>
+          <text x="115" y="140" text-anchor="middle" class="s">Rails が動く</text>
+
+          <rect x="520" y="82" width="200" height="40" rx="8" class="bx-a4"/>
+          <text x="620" y="107" text-anchor="middle" class="b">Cloud Firestore</text>
+          <rect x="520" y="130" width="200" height="40" rx="8" class="bx-a4"/>
+          <text x="620" y="155" text-anchor="middle" class="b">FCM</text>
+
+          <line x1="190" y1="102" x2="516" y2="102" class="ln-a3" marker-end="url(#f4-a3)"/>
+          <text x="353" y="94" text-anchor="middle" class="s">Admin SDK で読み書きする</text>
+          <line x1="190" y1="150" x2="516" y2="150" class="ln-a3" marker-end="url(#f4-a3)"/>
+          <text x="353" y="142" text-anchor="middle" class="s">Admin SDK で通知を送る</text>
+
+          <rect x="262" y="184" width="196" height="40" rx="8" class="bx-a4"/>
+          <text x="360" y="209" text-anchor="middle" class="b">サービスアカウント</text>
+          <path d="M115 174 V204 H258" class="ln dash"/>
+          <text x="470" y="209" class="s">鍵ファイルなしで認証できる</text>
+
+          <!-- 【AWS に置く】 -->
+          <rect x="8" y="260" width="744" height="204" rx="12" class="bx-frame"/>
+          <text x="24" y="280" class="b">【AWS に置く】</text>
+
+          <rect x="20" y="292" width="250" height="160" rx="10" class="bx-frame"/>
+          <text x="32" y="310" class="s">AWS のアカウント</text>
+          <rect x="40" y="320" width="170" height="56" rx="8" class="bx-a3"/>
+          <text x="125" y="343" text-anchor="middle" class="b">Amazon ECS など</text>
+          <text x="125" y="363" text-anchor="middle" class="s">Rails が動く</text>
+          <rect x="40" y="396" width="220" height="46" rx="8" class="bx-a1"/>
+          <text x="150" y="416" text-anchor="middle" class="b">鍵ファイル</text>
+          <text x="150" y="433" text-anchor="middle" class="s">または Workload Identity 連携</text>
+          <path d="M125 376 V396" class="ln dash"/>
+          <text x="134" y="390" class="s">これで認証</text>
+
+          <rect x="380" y="292" width="360" height="160" rx="10" class="bx-frame"/>
+          <text x="392" y="310" class="s">Google Cloud のプロジェクト</text>
+          <rect x="520" y="322" width="200" height="40" rx="8" class="bx-a4"/>
+          <text x="620" y="347" text-anchor="middle" class="b">Cloud Firestore</text>
+          <rect x="520" y="372" width="200" height="40" rx="8" class="bx-a4"/>
+          <text x="620" y="397" text-anchor="middle" class="b">FCM</text>
+
+          <line x1="210" y1="342" x2="516" y2="342" class="ln-a3" marker-end="url(#f4-a3)"/>
+          <text x="325" y="334" text-anchor="middle" class="s">クラウドをまたぐ</text>
+          <path d="M210 366 H470 V392 H516" class="ln-a3" marker-end="url(#f4-a3)"/>
+          <text x="392" y="436" class="s">IAM と請求が2か所に分かれる</text>
+        </svg>
+      </div>
+      <figcaption>図4:赤い矢印は、Rails が Firebase の製品を呼ぶリクエストです。点線は動きではなく、認証に使うもののつながりです。上の段の置き場所を Cloud Run としたのは仮定です(8章)。</figcaption>
+    </figure>
+    <p>結論から言うと、<strong>AWS と Google Cloud を直接比べたのではなく、Firebase を選んだことで、AWS を選ぶ理由がなくなった</strong>と推測します。理由は3つです。</p>
+    <ol class="flow">
+      <li><strong>Firebase のプロジェクトは、Google Cloud のプロジェクトそのもの。</strong>Rails も Google Cloud に置けば、IAM、請求、Cloud Logging が1か所にまとまります(図4の上の段)。</li>
+      <li><strong>同じプロジェクトの中なら、鍵ファイルが不要。</strong>Rails が Firebase Admin SDK で Firestore や FCM を呼ぶとき、Cloud Run に割り当てたサービスアカウントの権限で認証できます。</li>
+      <li><strong>AWS に置くと、設定と管理が増える。</strong>クラウドをまたいで呼ぶため、鍵ファイルか Workload Identity 連携の設定が必要です。IAM と請求も2か所に分かれます(図4の下の段)。</li>
+    </ol>
+    <p>つまり、得は「権限、請求、ログが1か所にまとまり、鍵ファイルも不要になる」こと、損は「Google への依存がさらに強まる」ことです。Firebase と Google Cloud のプロジェクトの関係は、ノート <a href="firebase-and-google-cloud.html">firebase-and-google-cloud.html</a> にあります。このプロジェクトの Rails も、同じ理由で Cloud Run に置いています。</p>
+  </section>
+
+  <section id="rails">
+    <h2><span class="num">6</span>手順5:Firebase の弱点を Rails で補う</h2>
+    <p>4章の比較で、【Firebase】が△だった軸は「複雑なデータの扱い」です。具体的には、Firestore は <strong>JOIN</strong>(2種類のデータを結び付けて取り出すこと)と、<strong>集計</strong>(グループごとに数えたり合計したりすること)が苦手です。そのため、会員管理、決済、管理画面のように、データを組み合わせて扱う処理には向きません。そこで、<span class="t-a3">Rails</span> と RDB を足して補ったと推測します。</p>
+    <p>この弱点は、「どのデータを Firestore に置き、どのデータを RDB に置くか」という設計の判断に直結します。以下、順に説明します。</p>
+
+    <h3>前提:データの持ち方の違い</h3>
+    <p>Rails の RDB では、データを<strong>テーブル</strong>の<strong>行</strong>として持ちます。Firestore では、データを<strong>コレクション</strong>の中の<strong>ドキュメント</strong>として持ちます。ドキュメントは、JSON のように、項目(フィールド)と値の組を持つデータです。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>RDB(Rails)</th><th>Firestore</th><th>例</th></tr></thead>
+        <tbody>
+          <tr><td>テーブル <code>users</code></td><td>コレクション <code>users</code></td><td>会員の一覧</td></tr>
+          <tr><td>1行</td><td>1ドキュメント</td><td>会員1人分。<code>{ name: "山田", plan: "premium" }</code></td></tr>
+          <tr><td>外部キー <code>posts.user_id</code></td><td>ドキュメントの中のフィールド <code>userId</code></td><td>投稿が、どの会員のものか</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>持ち方は似ています。違いが出るのは、データを取り出すときです。</p>
+
+    <h4>Firestore は NoSQL の一種</h4>
+    <p><strong>NoSQL</strong> は、RDB(SQL で操作する、表の形のデータベース)ではないデータベースの総称です。「SQL だけではない(Not Only SQL)」の意味と説明されることが多い言葉です。1つの仕組みではなく、データの持ち方が違う複数の種類があり、Firestore はそのうちの<strong>ドキュメント型</strong>にあたります。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>NoSQL の種類</th><th>データの持ち方</th><th>製品の例</th></tr></thead>
+        <tbody>
+          <tr><td>ドキュメント型</td><td>JSON のようなドキュメントを、コレクションに入れる</td><td><span class="t-a4">Cloud Firestore</span>、MongoDB</td></tr>
+          <tr><td>キーバリュー型</td><td>キーと値の組を持つ</td><td>Redis、<span class="t-a5">Amazon DynamoDB</span>(ドキュメント型の性質も持つ)</td></tr>
+          <tr><td>列指向型</td><td>列のまとまりでデータを持つ</td><td>Cloud Bigtable</td></tr>
+          <tr><td>グラフ型</td><td>点と線のつながりを持つ</td><td>Neo4j</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>この章で説明する「JOIN と GROUP BY ができない」は、Firestore だけの話ではなく、<strong>NoSQL に多い傾向</strong>です。多くの NoSQL は、データの量やアクセスの量が増えても速さが変わらないことを優先し、その代わりに、複数のデータを結び付ける処理を提供しません。4章の【AWS Amplify】の DynamoDB に、Firestore と同じ弱点があったのも、同じ理由です。ただし、これは一般的な傾向で、製品ごとに例外があります。</p>
+
+    <h3>SQL と Firestore の問い合わせを並べて比べる</h3>
+    <p>違いを、簡単な問い合わせで並べます。左(狭い画面では上)が RDB の SQL、右(狭い画面では下)が Firestore の問い合わせ(Web 用の SDK の書き方)です。簡単にするため、決済のデータには、月を表す列(Firestore ではフィールド)<code>month</code> があるものとします。</p>
+    <p>先に結論を書くと、<strong>1つのテーブル(コレクション)の中で完結する問い合わせは、どちらでも書けます。差が出るのは、2つを結び付けるとき(2)と、グループに分けて集計するとき(4)</strong>です。</p>
+
+    <div class="vs-case">
+      <p class="vs-title">1. 1つのテーブルを、条件で絞って読む<span class="vs-result">RDB:<b>書ける</b> / Firestore:<b>書ける</b></span></p>
+      <div class="vs">
+        <div class="vs-col rdb">
+          <p class="vs-label">RDB(SQL)</p>
+<pre><code>SELECT *
+FROM posts
+WHERE user_id = 'u1'
+ORDER BY created_at DESC
+LIMIT 20;</code></pre>
+        </div>
+        <div class="vs-col fs">
+          <p class="vs-label">Firestore</p>
+<pre><code>query(
+  collection(db, "posts"),
+  where("userId", "==", "u1"),
+  orderBy("createdAt", "desc"),
+  limit(20)
+)</code></pre>
+        </div>
+      </div>
+      <p class="vs-note">どちらも1回で読めます。Firestore では、絞り込む項目と並べ替える項目が違うとき、その組み合わせの索引(複合インデックス)を、先に作っておく必要があります。</p>
+    </div>
+
+    <div class="vs-case">
+      <p class="vs-title">2. 2つのテーブルを結び付けて読む(JOIN)<span class="vs-result">RDB:<b>書ける</b> / Firestore:<b>書けない</b></span></p>
+      <div class="vs">
+        <div class="vs-col rdb">
+          <p class="vs-label">RDB(SQL)</p>
+<pre><code>SELECT posts.*
+FROM posts
+JOIN users ON users.id = posts.user_id
+WHERE users.plan = 'premium'
+ORDER BY posts.created_at DESC
+LIMIT 20;</code></pre>
+        </div>
+        <div class="vs-col fs">
+          <p class="vs-label">Firestore</p>
+<pre><code><span class="c">// posts と users を結び付ける書き方がない。</span>
+<span class="c">// 投稿にプランを写しておき(非正規化)、</span>
+<span class="c">// posts だけを読む</span>
+query(
+  collection(db, "posts"),
+  where("userPlan", "==", "premium"),
+  orderBy("createdAt", "desc"),
+  limit(20)
+)</code></pre>
+        </div>
+      </div>
+      <p class="vs-note">SQL は、<code>JOIN</code> の1行で、<code>users</code> の項目(<code>plan</code>)を条件に使えます。Firestore では、条件に使えるのは、読むコレクション(<code>posts</code>)の中の項目だけです。そのため、右は、投稿にプランを写しておく方法(後の図5の方法2)で書いています。写しを持たない場合は、2回に分けて読む方法(図5の方法1)になります。</p>
+    </div>
+
+    <div class="vs-case">
+      <p class="vs-title">3. 1つの条件で、件数と合計を出す<span class="vs-result">RDB:<b>書ける</b> / Firestore:<b>書ける</b></span></p>
+      <div class="vs">
+        <div class="vs-col rdb">
+          <p class="vs-label">RDB(SQL)</p>
+<pre><code>SELECT COUNT(*), SUM(amount)
+FROM payments
+WHERE month = '2026-11';</code></pre>
+        </div>
+        <div class="vs-col fs">
+          <p class="vs-label">Firestore</p>
+<pre><code>getAggregateFromServer(
+  query(
+    collection(db, "payments"),
+    where("month", "==", "2026-11")
+  ),
+  { count: count(), total: sum("amount") }
+)</code></pre>
+        </div>
+      </div>
+      <p class="vs-note">どちらも1回で出せます。条件が1つであれば、Firestore でも件数・合計・平均を出せます。</p>
+    </div>
+
+    <div class="vs-case">
+      <p class="vs-title">4. グループごとに、件数と合計を出す(GROUP BY)<span class="vs-result">RDB:<b>書ける</b> / Firestore:<b>書けない</b></span></p>
+      <div class="vs">
+        <div class="vs-col rdb">
+          <p class="vs-label">RDB(SQL)</p>
+<pre><code>SELECT month, COUNT(*), SUM(amount)
+FROM payments
+GROUP BY month;</code></pre>
+        </div>
+        <div class="vs-col fs">
+          <p class="vs-label">Firestore</p>
+<pre><code><span class="c">// GROUP BY がないので、</span>
+<span class="c">// 3 の問い合わせを、月の数だけ繰り返す</span>
+for (const month of months) {
+  await getAggregateFromServer(
+    query(
+      collection(db, "payments"),
+      where("month", "==", month)
+    ),
+    { count: count(), total: sum("amount") }
+  )
+} <span class="c">// 12か月分なら12回</span></code></pre>
+        </div>
+      </div>
+      <p class="vs-note">SQL は、<code>GROUP BY</code> の1行で、月ごとに分けて集計できます。Firestore では、3 の問い合わせを、グループの数だけ繰り返します。月ごと(12回)なら繰り返せますが、会員ごとのように、グループが何万にもなる場合は、この方法は使えません(後の「集計が苦手とは」)。</p>
+    </div>
+
+    <h3>JOIN ができないとは</h3>
+    <p>例として、タイムラインに「<strong>有料会員の投稿を、新しい順に20件</strong>」を表示する場合を考えます。投稿は <code>posts</code> に、会員のプランは <code>users</code> にあります。つまり、投稿を絞り込む条件(プラン)が、別の場所にあります。</p>
+    <p>上の比べ方の 2 の SQL は、<span class="t-a3">Rails</span> では次のように書きます。RDB が2つのテーブルを結び付けるので、SQL 1回で取り出せます。</p>
+<pre><code>Post.joins(:user)
+    .where(users: { plan: "premium" })
+    .order(created_at: :desc)
+    .limit(20)
+<span class="c"># SQL 1回。users と posts の結び付けは、RDB の中で行われる</span></code></pre>
+    <p>Firestore には、<code>users</code> と <code>posts</code> を結び付ける問い合わせがありません。<strong>1回の問い合わせで検索できるのは、1つのコレクションだけ</strong>です。そのため、次の2つの方法のどちらかで対応します。図5は、RDB と、Firestore の2つの方法を並べたものです。</p>
+    <figure>
+      <div class="figbox">
+        <svg class="mid" viewBox="0 0 760 480" role="img" aria-label="有料会員の投稿を新しい順に20件取り出す方法の比較。RDB では、Rails が SQL を1回送り、RDB が users と posts を結び付けた結果を返す。Firestore の2回に分けて読む方法では、端末がまず users コレクションから有料会員の ID を読み、次に その ID で posts コレクションを読む。ID は1回に30件までなので、有料会員が1000人なら2回目を34回に分け、並べ替えも端末で行う。Firestore の写しておく方法では、posts のドキュメントに会員のプランを写しておき、1回で読む。会員のプランが変わったら、その会員の投稿の写しを全部書き換える">
+          <defs>
+            <marker id="f5-a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a1"/></marker>
+            <marker id="f5-a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a3"/></marker>
+            <marker id="f5-a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a4"/></marker>
+          </defs>
+
+          <!-- 【RDB:JOIN で1回】 -->
+          <rect x="8" y="16" width="744" height="120" rx="12" class="bx-frame"/>
+          <text x="24" y="36" class="b">【RDB:JOIN で1回】</text>
+          <rect x="30" y="56" width="130" height="56" rx="8" class="bx-a3"/>
+          <text x="95" y="80" text-anchor="middle" class="b">Rails</text>
+          <text x="95" y="99" text-anchor="middle" class="s">ActiveRecord</text>
+
+          <rect x="300" y="46" width="440" height="80" rx="10" class="bx-frame"/>
+          <text x="312" y="62" class="s">RDB(PostgreSQL)</text>
+          <rect x="320" y="72" width="150" height="40" rx="8" class="bx-a3"/>
+          <text x="395" y="97" text-anchor="middle" class="b">users</text>
+          <rect x="570" y="72" width="150" height="40" rx="8" class="bx-a3"/>
+          <text x="645" y="97" text-anchor="middle" class="b">posts</text>
+          <line x1="470" y1="92" x2="570" y2="92" class="ln"/>
+          <text x="520" y="86" text-anchor="middle" class="s">結び付ける</text>
+
+          <line x1="160" y1="74" x2="296" y2="74" class="ln-a3" marker-end="url(#f5-a3)"/>
+          <text x="228" y="68" text-anchor="middle" class="s">SQL 1回</text>
+          <line x1="296" y1="100" x2="164" y2="100" class="ln-a3" marker-end="url(#f5-a3)"/>
+          <text x="228" y="118" text-anchor="middle" class="s">結び付けた結果</text>
+
+          <!-- 【Firestore:2回に分けて読む】 -->
+          <rect x="8" y="152" width="744" height="148" rx="12" class="bx-frame"/>
+          <text x="24" y="172" class="b">【Firestore:2回に分けて読む】</text>
+          <rect x="30" y="196" width="130" height="80" rx="8" class="bx-a1"/>
+          <text x="95" y="232" text-anchor="middle" class="b">端末</text>
+          <text x="95" y="251" text-anchor="middle" class="s">Web・アプリ</text>
+
+          <rect x="330" y="184" width="170" height="48" rx="8" class="bx-a4"/>
+          <text x="415" y="213" text-anchor="middle" class="b">users コレクション</text>
+          <rect x="330" y="240" width="170" height="48" rx="8" class="bx-a4"/>
+          <text x="415" y="269" text-anchor="middle" class="b">posts コレクション</text>
+
+          <line x1="164" y1="200" x2="326" y2="200" class="ln-a1" marker-end="url(#f5-a1)"/>
+          <text x="245" y="194" text-anchor="middle" class="s">① 有料会員を探す</text>
+          <line x1="326" y1="220" x2="164" y2="220" class="ln-a4" marker-end="url(#f5-a4)"/>
+          <text x="245" y="234" text-anchor="middle" class="s">会員の ID</text>
+          <line x1="164" y1="256" x2="326" y2="256" class="ln-a1" marker-end="url(#f5-a1)"/>
+          <text x="245" y="250" text-anchor="middle" class="s">② ID で投稿を探す</text>
+          <line x1="326" y1="276" x2="164" y2="276" class="ln-a4" marker-end="url(#f5-a4)"/>
+          <text x="245" y="290" text-anchor="middle" class="s">投稿</text>
+
+          <text x="520" y="206" class="s">・ID の条件は、1回に30件まで</text>
+          <text x="520" y="226" class="s">・有料会員が1000人なら、② を34回</text>
+          <text x="520" y="246" class="s">・新しい順の並べ替えは、端末で行う</text>
+          <text x="520" y="266" class="s">・読んだドキュメントの数だけ料金</text>
+
+          <!-- 【Firestore:写しておく】 -->
+          <rect x="8" y="316" width="744" height="148" rx="12" class="bx-frame"/>
+          <text x="24" y="336" class="b">【Firestore:写しておく(非正規化)】</text>
+          <rect x="30" y="356" width="130" height="64" rx="8" class="bx-a1"/>
+          <text x="95" y="384" text-anchor="middle" class="b">端末</text>
+          <text x="95" y="403" text-anchor="middle" class="s">Web・アプリ</text>
+
+          <rect x="330" y="352" width="170" height="72" rx="8" class="bx-a4"/>
+          <text x="415" y="382" text-anchor="middle" class="b">posts コレクション</text>
+          <text x="415" y="402" text-anchor="middle" class="s">会員のプランを写してある</text>
+          <rect x="560" y="352" width="170" height="40" rx="8" class="bx-a4"/>
+          <text x="645" y="377" text-anchor="middle" class="b">users コレクション</text>
+
+          <line x1="164" y1="372" x2="326" y2="372" class="ln-a1" marker-end="url(#f5-a1)"/>
+          <text x="245" y="366" text-anchor="middle" class="s">1回で読む</text>
+          <line x1="326" y1="396" x2="164" y2="396" class="ln-a4" marker-end="url(#f5-a4)"/>
+          <text x="245" y="410" text-anchor="middle" class="s">投稿</text>
+
+          <path d="M645 392 V448 H415 V428" class="ln-a4 dash" marker-end="url(#f5-a4)"/>
+          <text x="638" y="414" text-anchor="end" class="s">プランが変わったら</text>
+          <text x="638" y="430" text-anchor="end" class="s">写しを全部書き換える</text>
+        </svg>
+      </div>
+      <figcaption>図5:「有料会員の投稿を、新しい順に20件」を取り出す3つの方法です。上の段では、結び付けを RDB が行います。中の段と下の段では、Firestore が結び付けをしないので、その手間が別の場所(端末での処理、または書き込みのとき)に移ります。破線は、毎回ではなく、会員のプランが変わったときだけ起きる書き込みです。</figcaption>
+    </figure>
+
+    <h4>方法1:2回に分けて読む</h4>
+<pre><code><span class="c">// ① 有料会員の ID を読む</span>
+const users = await getDocs(query(collection(db, "users"), where("plan", "==", "premium")))
+const ids = users.docs.map((d) =&gt; d.id)
+<span class="c">// ② その ID で投稿を読む。"in" に渡せる ID は1回に30件まで</span>
+const posts = await getDocs(query(collection(db, "posts"), where("userId", "in", ids.slice(0, 30))))</code></pre>
+    <p>有料会員が30人以下なら、これで済みます。しかし、有料会員が1000人いると、② を34回に分ける必要があります。さらに、34回分の結果を端末で集め、新しい順に並べ替えて、20件を選ぶ必要があります。「次の20件」を表示するページ送りも、自分で作ることになります。読んだドキュメントの数だけ料金もかかります。</p>
+
+    <h4>方法2:写しておく(非正規化)</h4>
+<pre><code><span class="c">// 投稿のドキュメントに、会員のプランを写しておく</span>
+{ text: "今日の学び…", userId: "u1", userName: "山田", userPlan: "premium", createdAt: … }
+
+<span class="c">// 1回の問い合わせで読める</span>
+const posts = await getDocs(query(collection(db, "posts"),
+  where("userPlan", "==", "premium"), orderBy("createdAt", "desc"), limit(20)))</code></pre>
+    <p><strong>非正規化</strong>とは、同じデータを、使う場所に写しておくことです。RDB の設計では、同じデータを2か所に持たないこと(正規化)が基本ですが、Firestore では、読み取りを1回で済ませるために、あえて写します。読むのは速く、安くなります。</p>
+    <p>代わりに、元のデータが変わったときに、<strong>写しをすべて書き換える</strong>必要があります。会員がプランを変えたら、その会員の投稿が1000件あれば、1000件のドキュメントを書き換えます。書き換えが途中で失敗すると、元のデータと写しが食い違います。</p>
+
+    <div class="note">
+      <p><strong>Rails のエンジニアから見ると</strong>:方法1は、RDB の結び付けを、アプリの側で手作業で行うことにあたります。方法2は、<code>counter_cache</code> や、投稿のテーブルに会員の名前の列を足すような設計を、あらゆる場所で行うことにあたります。どちらも、RDB なら DB に任せられる仕事を、自分たちのコードが担当することになります。</p>
+    </div>
+
+    <h3>集計が苦手とは</h3>
+    <p>例として、決済のデータを集計する場合を考えます。Firestore にも、1つの条件に対して、件数・合計・平均を出す機能(<code>count()</code>、<code>sum()</code>、<code>average()</code>)はあります。できないのは、<strong>グループごとの集計(SQL の <code>GROUP BY</code>)</strong>です。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>やりたいこと</th><th>Rails(RDB)</th><th>Firestore</th></tr></thead>
+        <tbody>
+          <tr><td>2026年11月の決済の件数と合計</td><td>1回の SQL</td><td>できる(<code>count()</code> と <code>sum()</code>)</td></tr>
+          <tr><td>月ごとの件数と合計(12か月分)</td><td>1回の SQL(<code>group</code>)</td><td><code>GROUP BY</code> がないので、月の数だけ(12回)問い合わせる</td></tr>
+          <tr><td>会員ごとの決済の合計を、多い順に並べる</td><td>1回の SQL(<code>group</code> と <code>order</code>)</td><td>できない。全部読んで自分のコードで計算するか、会員ごとの合計を別のドキュメントに持っておく</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Firestore で、グループごとの集計が必要になったときの対応は、次の3つです。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>対応</th><th>得</th><th>損</th></tr></thead>
+        <tbody>
+          <tr><td>グループの数だけ問い合わせる</td><td>仕組みを足さなくて済む</td><td>グループが多いと、問い合わせの回数が増える。「会員ごと」のように、グループが何万にもなる場合は使えない</td></tr>
+          <tr><td>全部読んで、自分のコードで計算する</td><td>どんな集計でもできる</td><td>読んだドキュメントの数だけ料金がかかり、データが増えるほど遅くなる</td></tr>
+          <tr><td>集計用のドキュメントを用意し、書き込みのたびに更新する</td><td>読むのは1回で済む</td><td>集計の仕組みを自分で作る。決済のたびに「月ごとの合計」のドキュメントも更新し、食い違わないように保つ必要がある</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>管理画面では、「月ごとの売上」「会員ごとの利用状況」「条件を変えて検索」のような集計が日常的に必要になります。そのたびに上の対応を作るのは、RDB の <code>GROUP BY</code> 1行と比べて、手間が大きくなります。</p>
+
+    <h3>理由:Firestore が JOIN と集計を提供しないわけ</h3>
+    <p>結論から言うと、<strong>Firestore は「どの問い合わせも、索引をたどるだけで答えられる」ことを約束しているから</strong>です。理由は3つです。</p>
+    <ol class="flow">
+      <li><strong>索引をたどる時間は、返す件数で決まる。</strong><strong>索引(インデックス)</strong>とは、データを、ある項目の順に並べておいた一覧です。Rails の <code>add_index</code> で作るものと同じです。Firestore は、すべての問い合わせを索引で答えます。索引をたどる時間は、全体の件数ではなく、返す件数で決まります。そのため、データが1万件でも1億件でも、20件を返す速さは変わりません。</li>
+      <li><strong>JOIN と GROUP BY は、索引をたどるだけでは答えられない。</strong>JOIN は2種類のデータを突き合わせる処理で、GROUP BY は多くのデータを数え上げる処理です。どちらも、データが増えるほど、処理する量が増えます。RDB はこれを引き受けますが、データが増えると遅くなることがあります。Firestore は、速さの約束を守るために、これらを提供していません。</li>
+      <li><strong>その代わり、読み取りの急増に強い。</strong>どの問い合わせも重くならないので、Google のサーバーは、読み取りの数に合わせて増強するだけで済みます。3章の図2で、読み取りの急増を Google に任せられたのは、この設計のおかげです。</li>
+    </ol>
+    <p>つまり、得は「データの量にもアクセスの量にも左右されない読み取りの速さ」、損は「結び付けと集計を、自分たちで工夫する(写しておく、集計用のドキュメントを持つ)か、RDB に任せる」ことです。Firestore の強み(図2)と弱み(この節)は、同じ設計の表と裏です。</p>
+
+    <h3>設計の判断基準:Firestore に置くか、RDB に置くか</h3>
+    <p>ここまでの内容から、データの置き場所は、次の問いで判断できます。上から順に問い、1つでも「はい」なら RDB に置くことを考えます。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>問い</th><th>「はい」なら</th><th>例</th></tr></thead>
+        <tbody>
+          <tr><td>ほかのデータの項目を条件にして、検索や並べ替えをするか</td><td>RDB(JOIN が必要)</td><td>有料会員の投稿、特定の講座を受けた会員の一覧</td></tr>
+          <tr><td>グループごとの集計をするか</td><td>RDB(GROUP BY が必要)</td><td>月ごとの売上、会員ごとの投稿数</td></tr>
+          <tr><td>外部キーや一意性の制約で、データの正しさを DB に守らせたいか</td><td>RDB(Firestore には、外部キーや一意性の制約がない)</td><td>決済の記録、会員のプラン</td></tr>
+          <tr><td>写しを持つと、書き換えが頻繁に、または大量に起きるか</td><td>RDB(非正規化の損が大きい)</td><td>よく変わる会員の情報を、多くの投稿に写す場合</td></tr>
+          <tr><td>読み取りが多く、1つのコレクションを読めば画面が作れるか</td><td>Firestore</td><td>タイムライン、通知の一覧</td></tr>
+          <tr><td>変更を、すぐに端末に届けたいか</td><td>Firestore(リアルタイム配信)</td><td>チャット(必要になった場合)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>この基準を当てはめると、リベシティのデータは、次のように分担していると推測します。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>データ・処理</th><th>置き場所(推測)</th><th>理由</th></tr></thead>
+        <tbody>
+          <tr><td>タイムラインの投稿や、通知の一覧</td><td><span class="t-a4">Cloud Firestore</span></td><td>読み取りが多い。端末から直接読めば、読み取りの急増を Google のサーバーが受ける</td></tr>
+          <tr><td>会員の情報、決済の記録、管理画面</td><td><span class="t-a3">Rails</span> と RDB</td><td>データを組み合わせて扱う。整合性が必要</td></tr>
+          <tr><td>ログイン</td><td><span class="t-a4">Firebase Authentication</span></td><td>Rails は、端末から届いた ID トークンを検証するだけ</td></tr>
+          <tr><td>プッシュ通知の送信</td><td><span class="t-a3">Rails</span> から <span class="t-a4">FCM</span> へ</td><td>通知を送るきっかけ(新しいコメントなど)を知っているのは、サーバーの側</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Rails を選んだ理由は、管理画面や業務の処理を速く作れることと、日本では Rails のエンジニアを採用しやすいことだと推測します。</p>
+    <h3>Rails と Firebase のどちらが先か:2つの仮説</h3>
+    <ul>
+      <li><strong>仮説A</strong>:Firebase だけで公開し、機能が複雑になってから Rails を足した。</li>
+      <li><strong>仮説B</strong>:最初から Rails があり、ログイン、プッシュ通知、読み取りの多いデータだけを Firebase に任せた。</li>
+    </ul>
+    <p>どちらかは、外からは分かりません。面接で「Rails と Firebase は、どちらを先に導入しましたか。それはなぜですか」と質問すれば、実際の判断を聞けます。</p>
+  </section>
+
+  <section id="project">
+    <h2><span class="num">7</span>このプロジェクトとの対応と、面接で質問するとよいこと</h2>
+    <p>このプロジェクトは Web だけですが、構成の考え方は、推測したリベシティの構成と同じです。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>受け持つこと</th><th>リベシティ(推測)</th><th>このプロジェクト</th></tr></thead>
+        <tbody>
+          <tr><td>ログイン</td><td>Firebase Authentication(メールアドレスとパスワード)</td><td>Firebase Authentication(Google ログイン)。Rails が ID トークンを検証する</td></tr>
+          <tr><td>端末が直接読むデータ</td><td>Cloud Firestore</td><td>Cloud Firestore(予定。リアルタイム機能で使う)</td></tr>
+          <tr><td>データを組み合わせて扱う処理</td><td>Rails と RDB</td><td>Rails と Cloud SQL(PostgreSQL)</td></tr>
+          <tr><td>Rails の置き場所</td><td>Google Cloud(推測)</td><td>Cloud Run</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>このプロジェクトの <a href="../architecture.md">architecture.md</a> も、6章の判断基準と同じ分け方をしています。データは原則 Rails(PostgreSQL)に置き、リアルタイムに反映したい記事へのコメントとリアクションだけを Firestore に置きます(roadmap.md のフェーズ4)。フェーズ4の仕様書では、たとえば「記事ごとのコメント数を、管理画面で集計するか」のような点を、6章の判断基準で確認できます。</p>
+    <p>面接では、次の質問をすると、実際の技術選定を聞けます。どれも、このノートの推測を確かめる質問です。</p>
+    <ul>
+      <li>Rails と Firebase は、どちらを先に導入しましたか。それはなぜですか(6章の仮説)</li>
+      <li>Firestore と RDB には、それぞれ何のデータを置いていますか(6章の表)</li>
+      <li>Firestore のリアルタイム配信は使っていますか。使っていない場合、Firestore を選んだ理由は何ですか(1章の「観察で直した推測」)</li>
+      <li>ネイティブアプリは、何で作っていますか。プッシュ通知は FCM から送っていますか(4章の「ネイティブアプリへの対応」)</li>
+      <li>Firestore のセキュリティルールは、どのようにテストしていますか(4章の【Firebase】の弱み)</li>
+    </ul>
+  </section>
+
+  <section id="unverified">
+    <h2><span class="num">8</span>確認していないこと</h2>
+    <ul>
+      <li><strong>リベシティの実際の構成と経緯。</strong>観察できたのは、募集要項、Web 版のブラウザの通信と画面、スマホに届く通知(1章)だけです。技術選定の手順、導入の順番、当時の比較は、すべて推測です。最初に作ったエンジニアや受託開発会社が Firebase に慣れていた、という理由だけで決まった可能性もあります。</li>
+      <li><strong>Firestore に置いているデータ。</strong>タイムラインや通知が Firestore から読まれているかは、通信の中身までは確認していません。6章の表は推測です。</li>
+      <li><strong>リアルタイム配信を使っている画面。</strong>観察したタイムラインと通知の一覧は、リアルタイム配信ではありませんでした。ほかの画面(チャットなど)で使っているかは、確認していません。</li>
+      <li><strong>スマホのアプリの通信と、通知の送り方。</strong>アプリが Firebase の SDK を使っているか、iOS の通知を FCM から送っているか、APNs に直接送っているかは、外からは分かりません。</li>
+      <li><strong>Rails の置き場所。</strong>図4の上の段の Cloud Run は仮定です。GKE や Compute Engine など、Google Cloud のほかの製品の可能性もあります。</li>
+      <li><strong>AWS Amplify と Cognito の評価。</strong>「設定と習得に時間がかかる」は一般的な評判で、私が比較して確かめたものではありません。</li>
+      <li><strong>料金の具体的な値。</strong>Firebase Authentication の無料の範囲や、Firestore の読み取りの単価は、プランと時期で変わります。必要になったら、公式の料金ページで確認します。</li>
+      <li><strong>Firestore の制限の値。</strong>6章の「<code>in</code> に渡せる ID は1回に30件まで」は、私の知識による値で、今回は公式文書を見て確認していません。制限の値は変わることがあるので、実装の前に、公式文書の「クエリの制限」を確認します。</li>
+      <li><strong>Supabase の成熟の時期。</strong>リベシティの公開の時期と、Supabase が選択肢として成熟した時期の前後関係は、確認していません。</li>
+    </ul>
+  </section>
+
+  <section id="check">
+    <h2><span class="num">9</span>確認用の問い</h2>
+    <ol class="check">
+      <li>AWS と Google Cloud を、最初に直接比べたのではない、と推測するのはなぜですか。<span class="hint">2章の図1と、5章の結論です。</span></li>
+      <li><code>firestore.googleapis.com</code> への通信があっても、リアルタイム配信を使っているとは言えないのはなぜですか。<span class="hint">1章の「観察で直した推測」です。</span></li>
+      <li>重みが「高」の3つの評価の軸は何ですか。それぞれ、どの要件から来ていますか。<span class="hint">3章の手順1の表と、4章の「選別の方法」の表です。</span></li>
+      <li>【Rails だけ】で、告知の直後の読み取りの急増が問題になるのはなぜですか。<span class="hint">3章の図2と「理由2の言葉」の「DB の接続数」、4章の【Rails だけ】の弱みです。</span></li>
+      <li>Firestore で「有料会員の投稿を新しい順に20件」を取り出す2つの方法は何ですか。それぞれの損は何ですか。<span class="hint">6章の図5と、方法1・方法2です。</span></li>
+      <li>Firestore が JOIN と GROUP BY を提供しないのは、なぜですか。それと引き換えに、何が得られますか。<span class="hint">6章の「理由:Firestore が JOIN と集計を提供しないわけ」です。</span></li>
+    </ol>
+  </section>
+</main>
+</body>
+</html>

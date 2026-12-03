@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ログを JSON にする方法と、例外を届ける方法</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=JetBrains+Mono:wght@400&family=Zen+Kaku+Gothic+New:wght@700&display=swap">
+<style>
+/* 学習ノート(layered-tech-explanation スキル)。
+   登場人物の色:
+   a1=gem(lograge、google-cloud-error_reporting)、a2=私たちのコード(lib/cloud_logging)、a3=Rails、
+   a4=Cloud Run とサービスアカウント api-runtime、a5=Cloud Logging、a6=Error Reporting */
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --band: #eaedf3;
+  --ink: #1a2130;
+  --muted: #586275;
+  --line: #d8dde6;
+  --accent: #34459f;
+  --code-bg: #f0f2f7;
+  --a1: #1a2130;  --a1-soft: #eceff4;
+  --a2: #7b3fa6;  --a2-soft: #efe4f6;
+  --a3: #b0303d;  --a3-soft: #f8e2e4;
+  --a4: #3f67a3;  --a4-soft: #e3eaf5;
+  --a5: #0f766e;  --a5-soft: #dcf1ee;
+  --a6: #8a5a14;  --a6-soft: #f6ecd9;
+  --font-display: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --font-body: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11141b; --surface: #191e28; --band: #161a23; --ink: #e5e8ee; --muted: #9ba4b3; --line: #2b3240;
+    --accent: #8f9ef0; --code-bg: #141821;
+    --a1: #e5e8ee;  --a1-soft: #222834;
+    --a2: #c49bf0;  --a2-soft: #2b1f3a;
+    --a3: #ef7480;  --a3-soft: #3a1b21;
+    --a4: #8badde;  --a4-soft: #1a2538;
+    --a5: #4fd1c5;  --a5-soft: #12302d;
+    --a6: #e0b46a;  --a6-soft: #33281a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11141b; --surface: #191e28; --band: #161a23; --ink: #e5e8ee; --muted: #9ba4b3; --line: #2b3240;
+  --accent: #8f9ef0; --code-bg: #141821;
+  --a1: #e5e8ee;  --a1-soft: #222834;
+  --a2: #c49bf0;  --a2-soft: #2b1f3a;
+  --a3: #ef7480;  --a3-soft: #3a1b21;
+  --a4: #8badde;  --a4-soft: #1a2538;
+  --a5: #4fd1c5;  --a5-soft: #12302d;
+  --a6: #e0b46a;  --a6-soft: #33281a;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.85;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 72px;
+}
+main { max-width: 800px; margin: 0 auto; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font-family: var(--font-mono); font-size: .88em; background: var(--code-bg); padding: .1em .35em; border-radius: 4px; }
+p { margin: 0 0 14px; }
+
+/* 冒頭 */
+header.top { padding-top: 56px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: .04em; margin: 0 0 12px; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(28px, 5vw, 40px); line-height: 1.3; margin: 0 0 20px; text-wrap: balance; }
+.lead { font-size: 17px; }
+.answer { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 20px 0 0; }
+.answer p { margin: 0; }
+.answer ul, .answer ol { margin: 6px 0 0; padding-left: 1.2em; display: grid; gap: 2px; }
+.answer + .answer { margin-top: 12px; }
+
+h1, h2, h3 { word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 章 */
+section { padding-top: 52px; }
+h2 { font-family: var(--font-display); font-weight: 700; font-size: 24px; line-height: 1.4; margin: 0 0 16px; text-wrap: balance; display: flex; gap: 12px; align-items: baseline; }
+h2 .num { font-family: var(--font-mono); font-size: 22px; font-weight: 700; }
+h3 { font-family: var(--font-display); font-weight: 700; font-size: 17px; margin: 26px 0 8px; line-height: 1.5; text-wrap: balance; }
+
+/* 本文の中の登場人物の名前(図と同じ色) */
+.t-a1 { color: var(--a1); font-weight: 700; }
+.t-a2 { color: var(--a2); font-weight: 700; }
+.t-a3 { color: var(--a3); font-weight: 700; }
+.t-a4 { color: var(--a4); font-weight: 700; }
+.t-a5 { color: var(--a5); font-weight: 700; }
+.t-a6 { color: var(--a6); font-weight: 700; }
+
+/* 登場人物のカード */
+.cast { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 18px 0 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; padding: 12px 14px; min-width: 0; font-size: 14.5px; line-height: 1.75; }
+.card p { margin: 0; }
+.card .who { font-weight: 700; display: block; }
+.card .kind { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+.card.a1 { border-left-color: var(--a1); }
+.card.a2 { border-left-color: var(--a2); }
+.card.a3 { border-left-color: var(--a3); }
+.card.a4 { border-left-color: var(--a4); }
+.card.a5 { border-left-color: var(--a5); }
+.card.a6 { border-left-color: var(--a6); }
+
+/* 図 */
+figure { margin: 18px 0 8px; }
+.figbox { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto; }
+.figbox svg { display: block; width: 100%; height: auto; }
+.figbox svg.wide { min-width: 700px; }
+.figbox svg.mid { min-width: 620px; }
+figcaption { font-size: 13.5px; color: var(--muted); margin: 8px 2px 0; line-height: 1.7; }
+
+/* 図の中。色はすべて CSS 変数で指定する(SVG に色を直接書かない) */
+svg text { font-family: var(--font-body); fill: var(--ink); font-size: 13px; }
+svg .s { font-size: 11.5px; fill: var(--muted); }
+svg .a { font-size: 12px; }
+svg .m { font-family: var(--font-mono); font-size: 11.5px; fill: var(--muted); }
+svg .b { font-weight: 700; }
+svg .scene { font-weight: 700; font-size: 13px; }
+svg .lab-here { fill: var(--a2); font-weight: 700; font-size: 11.5px; }
+svg .bx-frame { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 6 4; }
+svg .bx-a1 { fill: var(--surface); stroke: var(--a1); stroke-width: 1.5; }
+svg .bx-a2 { fill: var(--a2-soft); stroke: var(--a2); stroke-width: 1.5; }
+svg .bx-a3 { fill: var(--a3-soft); stroke: var(--a3); stroke-width: 1.5; }
+svg .bx-a4 { fill: var(--a4-soft); stroke: var(--a4); stroke-width: 1.5; }
+svg .bx-a5 { fill: var(--a5-soft); stroke: var(--a5); stroke-width: 1.5; }
+svg .bx-a6 { fill: var(--a6-soft); stroke: var(--a6); stroke-width: 1.5; }
+svg .band { fill: var(--band); }
+svg .band-here { fill: var(--a2-soft); }
+svg .life { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 4; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .ln-a1 { stroke: var(--a1); stroke-width: 1.6; fill: none; }
+svg .ln-a2 { stroke: var(--a2); stroke-width: 1.8; fill: none; }
+svg .ln-a3 { stroke: var(--a3); stroke-width: 1.8; fill: none; }
+svg .ln-a4 { stroke: var(--a4); stroke-width: 1.8; fill: none; }
+svg .ln-a5 { stroke: var(--a5); stroke-width: 1.8; fill: none; }
+svg .ln-a6 { stroke: var(--a6); stroke-width: 1.8; fill: none; }
+svg .dash { stroke-dasharray: 6 4; }
+svg .mk { fill: var(--muted); }
+svg .mk-a1 { fill: var(--a1); }
+svg .mk-a2 { fill: var(--a2); }
+svg .mk-a3 { fill: var(--a3); }
+svg .mk-a4 { fill: var(--a4); }
+svg .mk-a5 { fill: var(--a5); }
+svg .mk-a6 { fill: var(--a6); }
+
+/* 手順 */
+.scene-h { display: flex; gap: 10px; align-items: baseline; }
+.scene-h .tag { font-family: var(--font-mono); font-size: 12px; color: var(--muted); font-weight: 400; }
+ol.flow { margin: 0 0 6px; padding-left: 1.4em; display: grid; gap: 4px; }
+ol.flow li { padding-left: 4px; }
+
+/* 注記。.here は「今ここ」の注記 */
+.note { border-left: 3px solid var(--accent); background: var(--surface); padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 14.5px; line-height: 1.75; margin: 12px 0 16px; }
+.note p:last-child { margin-bottom: 0; }
+.note ul { margin: 4px 0 0; padding-left: 1.2em; }
+.note.here { border-left-color: var(--a2); }
+
+/* 表。tr.now は「今ここ」の行 */
+.tablewrap { overflow-x: auto; margin: 12px 0 16px; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; line-height: 1.6; }
+th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+th { font-family: var(--font-display); font-size: 13px; color: var(--muted); font-weight: 700; letter-spacing: .04em; white-space: nowrap; }
+tr.now td { background: var(--a2-soft); }
+td.step { font-family: var(--font-mono); font-weight: 700; white-space: nowrap; }
+.story td:nth-child(2) { min-width: 15em; }
+table.terms td:first-child { min-width: 9em; font-weight: 700; }
+table.terms td:last-child { font-size: 13px; color: var(--muted); min-width: 7em; }
+table.terms code { overflow-wrap: anywhere; word-break: break-all; }
+
+/* 居場所のバッジ(中心のものが、その時点でどこにあるか) */
+.loc { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 12.5px; font-weight: 700; line-height: 1.7; margin: 1px 2px 1px 0; white-space: nowrap; border: 1px solid currentColor; }
+.loc.a2 { color: var(--a2); background: var(--a2-soft); }
+.loc.a3 { color: var(--a3); background: var(--a3-soft); }
+.loc.a4 { color: var(--a4); background: var(--a4-soft); }
+.loc.a5 { color: var(--a5); background: var(--a5-soft); }
+.loc.a6 { color: var(--a6); background: var(--a6-soft); }
+.loc.none { color: var(--muted); background: transparent; border-style: dashed; }
+
+/* コード */
+pre { background: var(--code-bg); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-family: var(--font-mono); font-size: 13px; line-height: 1.7; margin: 12px 0 16px; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre .c { color: var(--accent); }
+code, pre { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+/* 確認用の問い */
+ol.check { padding-left: 1.4em; display: grid; gap: 8px; }
+ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
+
+@media (max-width: 640px) {
+  .cast { grid-template-columns: minmax(0, 1fr); }
+  h2 { font-size: 21px; }
+  h2 .num { font-size: 19px; }
+}
+</style>
+</head>
+<body>
+
+<main>
+  <header class="top">
+    <p class="eyebrow">Issue #34 · ADR 0010 の判断材料</p>
+    <h1>ログを JSON にする方法と、例外を Error Reporting に届ける方法</h1>
+    <p class="lead">ADR 0010 では、2つのことを決めました。このページでは、選ばなかった方法と並べて図にし、どこが違い、なぜこちらを選んだかを説明します。ログが Rails から Cloud Logging に届くまでの全体の流れは、学習ノート <a href="034-cloud-logging.html">034-cloud-logging.html</a> にあります。</p>
+    <div class="note">
+      <p><strong>gem</strong>:Ruby のライブラリの配布の単位です。<code>Gemfile</code> に書いて入れます。</p>
+      <p><strong>formatter(ログの書式)</strong>:Rails の logger が、1回分のログを、実際に書く文字列に変えるときに使うオブジェクトです。</p>
+      <p><strong>API</strong>:プログラムから、別のサービスの機能を呼び出すための窓口です。ここでは、Error Reporting にエラーを送るための、Google Cloud の窓口を指します。</p>
+    </div>
+    <div class="answer">
+      <p><strong>要点</strong></p>
+      <ol>
+        <li>判断1:gem <code>lograge</code> が1行の JSON にするのは、リクエストのログだけです。ほかのログも JSON にするには、結局 formatter が必要なので、formatter を自前で書きます。</li>
+        <li>判断2:gem で Error Reporting の API に直接送ると、gem、権限、外部への通信の3つが増えます。ログを通して届ければ、どれも増えません。</li>
+        <li>どちらも、gem を足さず、私たちが書くクラス1つずつで済む方を選びました。</li>
+      </ol>
+    </div>
+    <div class="answer">
+      <p>このページで分かること</p>
+      <ul>
+        <li>ADR 0010 で決める2つのことと、今の作業の位置(1章)</li>
+        <li>【自前の formatter】と【lograge】で、どのログが JSON になるか(2章、図1)</li>
+        <li>【ログ経由】と【API 直送】で、何が増えるか(3章、図2)</li>
+        <li>どうなったら判断を見直すか(4章)</li>
+      </ul>
+    </div>
+  </header>
+
+  <section id="why">
+    <h2><span class="num">1</span>出発点:ADR 0010 で決める2つのこと</h2>
+    <p>Issue #34 では、本番の Rails のログを1行の JSON にし、処理されなかった例外を Error Reporting に届けます。やり方は、どちらにも2通りあります。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>判断</th><th>選んだ方法</th><th>選ばなかった方法</th></tr></thead>
+        <tbody>
+          <tr><td>判断1:ログを JSON にする方法</td><td>【自前の formatter】私たちが formatter を書く</td><td>【lograge】gem <code>lograge</code> で、リクエストのログを1行にまとめる</td></tr>
+          <tr><td>判断2:例外を Error Reporting に届ける方法</td><td>【ログ経由】JSON のログを STDOUT に書き、Cloud Logging を通して届ける</td><td>【API 直送】gem <code>google-cloud-error_reporting</code> で、Error Reporting の API に直接送る</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note here"><p>今ここ:仕様書 034 の「変更するファイル」の 2(ADR 0010)です。コードはまだ書いていません。この判断に沿って、手順 5 以降で、<code>json_formatter.rb</code> と <code>error_subscriber.rb</code> を書きます。</p></div>
+  </section>
+
+  <section id="judge1">
+    <h2><span class="num">2</span>判断1:1回のリクエストのログを、1行にまとめるか</h2>
+    <p>2つの方法の違いは、<strong>1回のリクエストのログを1行にまとめるかどうか</strong>です。ただし、それより大事な違いが、もう1つあります。Rails が書くログは、リクエストのログだけではありません。図1は、2種類のログが、それぞれの方法でどうなるかを並べたものです。</p>
+    <figure>
+      <div class="figbox">
+        <svg class="mid" viewBox="0 0 760 332" role="img" aria-label="判断1の比較。自前の formatter では、リクエストのログとコードで書いたログの2種類が、どちらも私たちの formatter を通って1行の JSON になる。lograge では、リクエストのログだけが lograge を通って1行の JSON にまとまり、コードで書いたログは普通の文字列のまま残る">
+          <defs>
+            <marker id="f1-a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a1"/></marker>
+            <marker id="f1-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a2"/></marker>
+            <marker id="f1-a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a3"/></marker>
+          </defs>
+
+          <!-- 【自前の formatter】 -->
+          <rect x="8" y="16" width="744" height="142" rx="12" class="bx-frame"/>
+          <text x="24" y="38" class="b">【自前の formatter】(採用)</text>
+
+          <rect x="40" y="50" width="180" height="44" rx="8" class="bx-a3"/>
+          <text x="130" y="69" text-anchor="middle" class="b">リクエストのログ</text>
+          <text x="130" y="85" text-anchor="middle" class="s">Started、Completed など</text>
+          <rect x="40" y="100" width="180" height="44" rx="8" class="bx-a3"/>
+          <text x="130" y="119" text-anchor="middle" class="b">コードで書いたログ</text>
+          <text x="130" y="135" text-anchor="middle" class="s">「401 を返します」など</text>
+
+          <rect x="280" y="50" width="120" height="94" rx="8" class="bx-a2"/>
+          <text x="340" y="82" text-anchor="middle" class="b">私たちの</text>
+          <text x="340" y="100" text-anchor="middle" class="b">formatter</text>
+          <text x="340" y="120" text-anchor="middle" class="s">両方が通る</text>
+
+          <line x1="220" y1="72" x2="276" y2="72" class="ln-a3" marker-end="url(#f1-a3)"/>
+          <line x1="220" y1="122" x2="276" y2="122" class="ln-a3" marker-end="url(#f1-a3)"/>
+
+          <rect x="470" y="50" width="260" height="44" rx="8" class="bx-a5"/>
+          <text x="600" y="69" text-anchor="middle" class="b">1行の JSON</text>
+          <text x="600" y="85" text-anchor="middle" class="s">jsonPayload に入る(1行ごと)</text>
+          <rect x="470" y="100" width="260" height="44" rx="8" class="bx-a5"/>
+          <text x="600" y="119" text-anchor="middle" class="b">1行の JSON</text>
+          <text x="600" y="135" text-anchor="middle" class="s">jsonPayload に入る</text>
+
+          <line x1="400" y1="72" x2="466" y2="72" class="ln-a2" marker-end="url(#f1-a2)"/>
+          <line x1="400" y1="122" x2="466" y2="122" class="ln-a2" marker-end="url(#f1-a2)"/>
+
+          <!-- 【lograge】 -->
+          <rect x="8" y="176" width="744" height="142" rx="12" class="bx-frame"/>
+          <text x="24" y="198" class="b">【lograge】</text>
+
+          <rect x="40" y="210" width="180" height="44" rx="8" class="bx-a3"/>
+          <text x="130" y="229" text-anchor="middle" class="b">リクエストのログ</text>
+          <text x="130" y="245" text-anchor="middle" class="s">Started、Completed など</text>
+          <rect x="40" y="260" width="180" height="44" rx="8" class="bx-a3"/>
+          <text x="130" y="279" text-anchor="middle" class="b">コードで書いたログ</text>
+          <text x="130" y="295" text-anchor="middle" class="s">「401 を返します」など</text>
+
+          <rect x="280" y="210" width="120" height="44" rx="8" class="bx-a1"/>
+          <text x="340" y="229" text-anchor="middle" class="b">lograge</text>
+          <text x="340" y="245" text-anchor="middle" class="s">リクエストだけ</text>
+
+          <line x1="220" y1="232" x2="276" y2="232" class="ln-a3" marker-end="url(#f1-a3)"/>
+          <line x1="400" y1="232" x2="466" y2="232" class="ln-a1" marker-end="url(#f1-a1)"/>
+          <line x1="220" y1="282" x2="466" y2="282" class="ln-a3" marker-end="url(#f1-a3)"/>
+          <text x="343" y="274" text-anchor="middle" class="s">何も通らない</text>
+
+          <rect x="470" y="210" width="260" height="44" rx="8" class="bx-a5"/>
+          <text x="600" y="229" text-anchor="middle" class="b">1行の JSON(まとめた1行)</text>
+          <text x="600" y="245" text-anchor="middle" class="s">jsonPayload に入る</text>
+          <rect x="470" y="260" width="260" height="44" rx="8" class="bx-frame"/>
+          <text x="600" y="279" text-anchor="middle" class="b">普通の文字列のまま</text>
+          <text x="600" y="295" text-anchor="middle" class="s">textPayload に入る</text>
+        </svg>
+      </div>
+      <figcaption>図1:左の2つは、<span class="t-a3">Rails</span> が書くログの種類です。右の箱は、Cloud Logging に保存されたときの形です。【lograge】では、コードで書いたログが、JSON にならずに残ります(破線の箱)。</figcaption>
+    </figure>
+
+    <h3>2種類のログ</h3>
+    <ul>
+      <li><strong>リクエストのログ</strong>:Rails が、リクエストを受けるたびに自動で書くログです。1回のリクエストで「Started GET …」「Processing by …」「Completed 200 OK …」の数行になります。</li>
+      <li><strong>コードで書いたログ</strong>:私たちのコードが <code>Rails.logger.info</code> などで書くログです。例:<code>api/app/controllers/concerns/firebase_authenticatable.rb</code> の「401 を返します」。</li>
+    </ul>
+    <p class="note">ジョブ <code>migrate</code> が表示するマイグレーションの経過(<code>== CreateArticles: migrating ===</code> など)は、logger を通らず、Rails が <code>puts</code> で STDOUT に直接書きます。そのため、どちらの方法でも JSON にはなりません。</p>
+
+    <h3>【自前の formatter】を選ぶ理由</h3>
+    <p>結論から言うと、<strong>【lograge】を選んでも formatter は必要になり、それなら formatter だけで足りる</strong>からです。理由は3つあります。</p>
+    <ol class="flow">
+      <li><strong>【lograge】がまとめるのは、リクエストのログだけ。</strong>図1の下の段のとおり、コードで書いたログは、普通の文字列のまま残ります。これも重大度で絞り込めるようにするには、【lograge】とは別に、formatter が必要です。</li>
+      <li><strong>formatter は、logger を通るすべてのログを通す。</strong>logger を通るログは、種類にかかわらず、formatter を通ります(図1の上の段)。そのため、formatter を1つ書けば、2種類とも1行の JSON になります。</li>
+      <li><strong>損は小さい。</strong>1回のリクエストのログは、1行にまとまらず、数行になります。ただし、どの行にも同じリクエスト ID が入るので、リクエスト ID で絞り込めば、1回分のログがそろいます。</li>
+    </ol>
+    <p>つまり、得は「gem を足さず、30行程度のクラス1つで、すべてのログを JSON にできる」こと、損は「1回のリクエストのログが数行になる」ことです。クラスが小さく、入力と出力が決まっているので、オーナーが全行を理解し、RSpec で確認できます。ADR 0010 の判断1は、このことです。</p>
+  </section>
+
+  <section id="judge2">
+    <h2><span class="num">3</span>判断2:ログを通すか、API に直接送るか</h2>
+    <p>2つの方法の違いは、<strong>例外を、Cloud Logging のログを通して届けるか、Rails から Error Reporting の API に直接送るか</strong>です。図2は、例外が起きてから Error Reporting に届くまでの道を、上下に並べたものです。</p>
+    <figure>
+      <div class="figbox">
+        <svg class="mid" viewBox="0 0 794 424" role="img" aria-label="判断2の比較。ログ経由では、Rails が例外を私たちのコードに渡し、私たちのコードが STDOUT に書き、Cloud Run が Cloud Logging に送り、Error Reporting が読む。API 直送では、Rails が例外を gem google-cloud-error_reporting に渡し、gem が Error Reporting の API を直接呼ぶ。gem は grpc なども連れてきて、サービスアカウント api-runtime の権限で API を呼ぶため、ロールを足す必要がある">
+          <defs>
+            <marker id="f2-a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a1"/></marker>
+            <marker id="f2-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a2"/></marker>
+            <marker id="f2-a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a3"/></marker>
+            <marker id="f2-a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a4"/></marker>
+            <marker id="f2-a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a5"/></marker>
+          </defs>
+
+          <!-- 【ログ経由】 -->
+          <rect x="8" y="16" width="778" height="160" rx="12" class="bx-frame"/>
+          <text x="24" y="38" class="b">【ログ経由】(採用)</text>
+          <rect x="20" y="50" width="294" height="108" rx="10" class="bx-frame"/>
+          <text x="32" y="68" class="s">サービス api のコンテナ</text>
+
+          <rect x="30" y="84" width="92" height="56" rx="8" class="bx-a3"/>
+          <text x="76" y="106" text-anchor="middle" class="b">Rails</text>
+          <text x="76" y="126" text-anchor="middle" class="s">例外を知らせる</text>
+          <rect x="152" y="84" width="150" height="56" rx="8" class="bx-a2"/>
+          <text x="227" y="106" text-anchor="middle" class="b">私たちのコード</text>
+          <text x="227" y="126" text-anchor="middle" class="m">error_subscriber</text>
+          <rect x="348" y="84" width="92" height="56" rx="8" class="bx-a4"/>
+          <text x="394" y="106" text-anchor="middle" class="b">Cloud Run</text>
+          <text x="394" y="126" text-anchor="middle" class="s">運ぶ</text>
+          <rect x="480" y="84" width="124" height="56" rx="8" class="bx-a5"/>
+          <text x="542" y="106" text-anchor="middle" class="b">Cloud Logging</text>
+          <text x="542" y="126" text-anchor="middle" class="s">保存する</text>
+          <rect x="644" y="84" width="134" height="56" rx="8" class="bx-a6"/>
+          <text x="711" y="106" text-anchor="middle" class="b">Error Reporting</text>
+          <text x="711" y="126" text-anchor="middle" class="s">ログを読む</text>
+
+          <line x1="122" y1="112" x2="148" y2="112" class="ln-a3" marker-end="url(#f2-a3)"/>
+          <text x="137" y="104" text-anchor="middle" class="s">例外</text>
+          <line x1="302" y1="112" x2="344" y2="112" class="ln-a2" marker-end="url(#f2-a2)"/>
+          <text x="323" y="104" text-anchor="middle" class="m">STDOUT</text>
+          <line x1="440" y1="112" x2="476" y2="112" class="ln-a4" marker-end="url(#f2-a4)"/>
+          <text x="458" y="104" text-anchor="middle" class="s">送る</text>
+          <line x1="604" y1="112" x2="640" y2="112" class="ln-a5" marker-end="url(#f2-a5)"/>
+          <text x="622" y="104" text-anchor="middle" class="s">読む</text>
+
+          <!-- 【API 直送】 -->
+          <rect x="8" y="196" width="778" height="216" rx="12" class="bx-frame"/>
+          <text x="24" y="218" class="b">【API 直送】</text>
+          <rect x="20" y="230" width="294" height="110" rx="10" class="bx-frame"/>
+          <text x="32" y="248" class="s">サービス api のコンテナ</text>
+
+          <rect x="30" y="262" width="92" height="56" rx="8" class="bx-a3"/>
+          <text x="76" y="284" text-anchor="middle" class="b">Rails</text>
+          <text x="76" y="304" text-anchor="middle" class="s">例外を知らせる</text>
+          <rect x="152" y="258" width="150" height="70" rx="8" class="bx-a1"/>
+          <text x="227" y="278" text-anchor="middle" class="m">google-cloud-</text>
+          <text x="227" y="294" text-anchor="middle" class="m">error_reporting</text>
+          <text x="227" y="316" text-anchor="middle" class="s">① grpc なども入る</text>
+          <rect x="644" y="262" width="134" height="56" rx="8" class="bx-a6"/>
+          <text x="711" y="284" text-anchor="middle" class="b">Error Reporting</text>
+          <text x="711" y="304" text-anchor="middle" class="s">API で受け取る</text>
+
+          <rect x="360" y="352" width="220" height="48" rx="8" class="bx-a4"/>
+          <text x="470" y="372" text-anchor="middle" class="b">api-runtime</text>
+          <text x="470" y="390" text-anchor="middle" class="s">サービスアカウント ② ロールを足す</text>
+
+          <line x1="122" y1="290" x2="148" y2="290" class="ln-a3" marker-end="url(#f2-a3)"/>
+          <text x="137" y="282" text-anchor="middle" class="s">例外</text>
+          <line x1="302" y1="290" x2="640" y2="290" class="ln-a1" marker-end="url(#f2-a1)"/>
+          <text x="470" y="282" text-anchor="middle" class="a">③ API を呼ぶ(外部への通信)</text>
+          <path d="M227 328 V376 H356" class="ln dash"/>
+          <text x="236" y="368" class="s">この権限で呼ぶ</text>
+        </svg>
+      </div>
+      <figcaption>図2:【API 直送】で増えるものに、①〜③ の番号を付けました。【ログ経由】では、<span class="t-a2">私たちのコード</span> は STDOUT に書くだけで、そこから先は <span class="t-a4">Cloud Run</span> と <span class="t-a5">Cloud Logging</span> が運びます。点線は動きではなく、権限のつながりです。</figcaption>
+    </figure>
+
+    <h3>【API 直送】で増える3つのもの</h3>
+    <ol class="flow">
+      <li><strong>① gem が増える。</strong><code>google-cloud-error_reporting</code> は、Google Cloud と通信するための gem(<code>grpc</code> など)に依存しています(rubygems.org の依存関係で確認しました)。<code>grpc</code> は C 言語で書かれた部分を含む大きな gem で、イメージが大きくなり、ビルドに時間がかかります。</li>
+      <li><strong>② 権限が増える。</strong>Rails は、サービスアカウント <code>api-runtime</code> の権限で動いています。API でエラーを送るには、<code>api-runtime</code> に、Error Reporting にエラーを書き込むロール(権限のまとまり)を足す必要があります。Issue #30 で、<code>api-runtime</code> の権限は、必要なものだけに絞りました。</li>
+      <li><strong>③ 外部への通信が増える。</strong>例外が起きるたびに、Rails が Error Reporting の API を呼びます。API の呼び出しが遅いときや、失敗したときに、Rails をどう動かすかも決める必要が出てきます。</li>
+    </ol>
+
+    <h3>【ログ経由】を選ぶ理由</h3>
+    <p>結論から言うと、<strong>【ログ経由】なら、gem、権限、外部への通信のどれも増やさずに、例外を Error Reporting に届けられる</strong>からです。理由は3つあります。</p>
+    <ol class="flow">
+      <li><strong>図2の ①〜③ が、どれも起きない。</strong>私たちのコードは STDOUT に1行書くだけです。STDOUT から Cloud Logging へは Cloud Run が運び、Cloud Logging から Error Reporting へは Error Reporting が読みに行きます。どちらも Google Cloud が受け持つので、<code>api-runtime</code> に権限は要りません。</li>
+      <li><strong>Google が案内している、正式な方法である。</strong>Error Reporting の文書(「Format errors in logs」)は、Cloud Logging のログからエラーを見つける方法と、そのためのログの形を説明しています。</li>
+      <li><strong><code>@type</code> を付ければ、確実にエラーとして扱われる。</strong>Error Reporting は、<code>@type</code> が <code>ReportedErrorEvent</code> のログを、必ずエラーとして扱います。スタックトレースの書き方に左右されません。</li>
+    </ol>
+    <p>つまり、得は「gem、権限、通信が増えない」こと、損は「Error Reporting の形(<code>@type</code>、<code>serviceContext</code>、<code>context.reportLocation</code>)を、受け手のクラスで自分で組み立てる」ことです。形が正しいかは RSpec で確認し(仕様書 034 の AC-3)、本番で表示されるかはマージの後に確認します(AC-6)。ADR 0010 の判断2は、このことです。</p>
+  </section>
+
+  <section id="review">
+    <h2><span class="num">4</span>見直すとき</h2>
+    <p>ADR 0010 には、判断を見直すきっかけを3つ書きました。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>きっかけ</th><th>見直す判断</th><th>理由</th></tr></thead>
+        <tbody>
+          <tr><td>1回のリクエストのログが多すぎて読みにくい。または、Cloud Logging の料金が無料の範囲を超えそう</td><td>判断1</td><td>【lograge】で1行にまとめれば、ログの行数が減ります。そのときも、formatter は残します(図1)</td></tr>
+          <tr><td>Error Reporting に、同じ例外が2件ずつ数えられる</td><td>判断2</td><td>Rails が別に書く FATAL のログも、エラーとして拾われている可能性があります</td></tr>
+          <tr><td>Cloud Run 以外の場所で Rails を動かす</td><td>判断2</td><td>【ログ経由】は、Cloud Run が STDOUT を Cloud Logging に運ぶことを前提にしています(図2の上の段)</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="check">
+    <h2><span class="num">5</span>確認用の問い</h2>
+    <ol class="check">
+      <li>【lograge】を選んだ場合、「401 を返します」のログは、Cloud Logging にどの形で入りますか。<span class="hint">2章の図1の下の段です。</span></li>
+      <li>【自前の formatter】で、1回のリクエストのログが数行になっても困らないのは、なぜですか。<span class="hint">2章の「【自前の formatter】を選ぶ理由」の 3 です。</span></li>
+      <li>【API 直送】で、サービスアカウント <code>api-runtime</code> にロールを足す必要があるのは、なぜですか。<span class="hint">3章の図2 ② と、「【API 直送】で増える3つのもの」です。</span></li>
+      <li>【ログ経由】で、STDOUT から Error Reporting まで運ぶのは誰ですか。<span class="hint">3章の図2の上の段と、「【ログ経由】を選ぶ理由」の 1 です。</span></li>
+    </ol>
+  </section>
+</main>
+</body>
+</html>

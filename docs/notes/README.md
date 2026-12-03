@@ -26,6 +26,8 @@
 | Issue #33 | 自動デプロイと、サービスアカウントの権限借用 | main へのマージから本番が更新されるまでの流れ。GitHub の OIDC トークンが deployer のアクセストークンに交換される仕組みと、仕様書で決める5つの事項 | [033-auto-deploy.html](033-auto-deploy.html) |
 | Issue #33 | OIDC と、GitHub Actions の OIDC トークン | OIDC トークンが発行され、Security Token Service で検証・交換されるまでの流れ。署名の検証で分かることと、属性の条件が必要な理由。OIDC トークンの項目と、プロバイダ github-actions の欄の対応 | [033-oidc-token.html](033-oidc-token.html) |
 | Issue #33 | Google Cloud の全体図と用語 | プロジェクト・製品・リソースの入れ子と、リソースごとの IAM ポリシー。Rails とデプロイのジョブが、サービスアカウント api-runtime と deployer を使ってリクエストを送る関係 | [033-google-cloud-map.html](033-google-cloud-map.html) |
+| Issue #34 | ログが Cloud Logging と Error Reporting に届くまで | Rails が STDOUT に書いた1行が、Cloud Run、Cloud Logging、Error Reporting を通る流れ。1行の JSON にする理由と `@type` を付ける理由。仕様書 034 に出てくる言葉の用語集 | [034-cloud-logging.html](034-cloud-logging.html) |
+| Issue #34 | ログを JSON にする方法と、例外を届ける方法 | ADR 0010 の2つの判断。lograge ではリクエストのログしか JSON にならないことと、API 直送で gem、権限、外部への通信が増えること(ADR 0010 の判断材料) | [034-logging-options.html](034-logging-options.html) |
 | Issue #35 | リクエストの数と、DB の接続の数 | Cloud Run の同時実行数、Puma のスレッド、Rails の接続の上限、Cloud SQL の最大接続数の関係。Issue #35 で決める4つの値の計算と、worker・CPU を増やすときの見直し | [035-cloud-run-scaling.html](035-cloud-run-scaling.html) |
 
 ## Issue に紐づかないもの
@@ -34,4 +36,6 @@
 |---|---|---|
 | Vue の本番配信と Firebase Hosting | 本番で Vue をどこから配り、ブラウザから Rails をどう呼ぶかの選択肢(roadmap.md のフェーズ2の判断材料) | [vue-production-hosting.html](vue-production-hosting.html) |
 | Firebase と Google Cloud の関係 | Firebase のプロジェクトと Google Cloud のプロジェクトが同じ1つであること。ブラウザから呼ぶ機能と Rails から使う機能、使う機能と使わない機能、どちらのコンソールで操作するか | [firebase-and-google-cloud.html](firebase-and-google-cloud.html) |
+| Firebase と Google Cloud に至る技術選定(推測) | Firebase を選び、その結果として Google Cloud に決まるまでの技術選定の過程を、題材のサービスで推測したもの。候補の選別の方法(足切りと重み付け)、Firestore が JOIN と集計を苦手とする理由、データを Firestore と RDB のどちらに置くかの判断基準 | [firebase-tech-selection.html](firebase-tech-selection.html) |
+| Firestore の非正規化の初歩 | RDB の考え方で Firestore を使うと、どこで困り、どう解決するか。コメントに会員の名前を出す例で、2回に分けて読む方法、名前をコピーする方法(非正規化)、コピーを Cloud Functions で書き換える方法、何をコピーするかの決め方(フェーズ4の判断材料) | [firestore-denormalization.html](firestore-denormalization.html) |
 | テーブルと関連の全体像(ERD) | Rails のテーブルどうしのつながり(予定のテーブルを含む) | [erd.md](erd.md) |

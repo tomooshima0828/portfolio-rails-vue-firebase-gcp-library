@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import { auth } from '@/firebase'
+import ArticleDetailView from '@/views/ArticleDetailView.vue'
 import ArticleListView from '@/views/ArticleListView.vue'
 import ArticleNewView from '@/views/ArticleNewView.vue'
 
@@ -10,6 +11,8 @@ const router = createRouter({
     { path: '/', component: ArticleListView },
     // ログインが必要な画面には requiresAuth を付ける。下のガードがこれを見る
     { path: '/articles/new', component: ArticleNewView, meta: { requiresAuth: true } },
+    // URL の :id を、画面の props の id として渡す
+    { path: '/articles/:id', component: ArticleDetailView, props: true },
   ],
 })
 

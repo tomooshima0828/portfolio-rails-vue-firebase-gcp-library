@@ -189,4 +189,168 @@ RSpec.describe "記事の API", type: :request do
       it_behaves_like :not_found
     end
   end
+
+  describe "PATCH /api/articles/:id" do
+    before { stub_firebase_public_keys }
+
+    let(:member) { Member.create!(firebase_uid: "uid-1") }
+    let!(:article) { Article.create!(member:, title: "前のタイトル", body: "前の本文") }
+    let(:headers) { auth_header(firebase_id_token(uid: "uid-1")) }
+    let(:path) { "/api/articles/#{article.id}" }
+    let(:params) { { article: { title: "新しいタイトル", body: "新しい本文" } } }
+
+    # 失敗したときに、DB の記事が前のままであることを確かめる
+    shared_examples :not_updated do
+      it "記事を更新しない" do
+        patch path, params:, headers:, as: :json
+
+        expect(article.reload).to have_attributes(title: "前のタイトル", body: "前の本文")
+      end
+    end
+
+    context "ログイン済みの会員が、自分の記事に正しい値を送った場合" do
+      it "記事を更新し、200 と更新後の記事を返す" do
+        patch path, params:, headers:, as: :json
+
+        expect(article.reload).to have_attributes(title: "新しいタイトル", body: "新しい本文")
+        expect(response).to have_http_status(:ok)
+        expect(response.parsed_body).to eq(article_json(article))
+      end
+    end
+
+    context "タイトルが空の場合" do
+      let(:params) { { article: { title: "", body: "新しい本文" } } }
+
+      it "422 と、title のエラーを返す" do
+        patch path, params:, headers:, as: :json
+
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(response.parsed_body["errors"].keys).to eq([ "title" ])
+      end
+
+      it_behaves_like :not_updated
+    end
+
+    context "他人の記事の場合" do
+      let(:headers) { auth_header(firebase_id_token(uid: "uid-2")) }
+
+      it "404 と、not_found を返す" do
+        patch path, params:, headers:, as: :json
+
+        expect(response).to have_http_status(:not_found)
+        expect(response.parsed_body).to eq("error" => "not_found")
+      end
+
+      it_behaves_like :not_updated
+    end
+
+    context "指定した ID の記事がない場合" do
+      let(:path) { "/api/articles/0" }
+
+      it "404 と、not_found を返す" do
+        patch path, params:, headers:, as: :json
+
+        expect(response).to have_http_status(:not_found)
+        expect(response.parsed_body).to eq("error" => "not_found")
+      end
+    end
+
+    shared_examples :authentication_failure do
+      it "401 を返す" do
+        patch path, params:, headers:, as: :json
+
+        expect(response).to have_http_status(:unauthorized)
+      end
+
+      it_behaves_like :not_updated
+    end
+
+    context "Authorization ヘッダーがない場合" do
+      let(:headers) { {} }
+
+      it_behaves_like :authentication_failure
+    end
+
+    context "別の鍵で署名されている場合" do
+      let(:headers) { auth_header(firebase_id_token(uid: "uid-1", key: OpenSSL::PKey::RSA.generate(2048))) }
+
+      it_behaves_like :authentication_failure
+    end
+  end
+
+  describe "DELETE /api/articles/:id" do
+    before { stub_firebase_public_keys }
+
+    let(:member) { Member.create!(firebase_uid: "uid-1") }
+    let!(:article) { Article.create!(member:, title: "タイトル", body: "本文") }
+    let(:headers) { auth_header(firebase_id_token(uid: "uid-1")) }
+    let(:path) { "/api/articles/#{article.id}" }
+
+    # 失敗したときに、DB に記事が残っていることを確かめる
+    shared_examples :not_deleted do
+      it "記事を削除しない" do
+        expect {
+          delete(path, headers:)
+        }.not_to change(Article, :count)
+        expect(Article.exists?(article.id)).to be(true)
+      end
+    end
+
+    context "ログイン済みの会員が、自分の記事を指定した場合" do
+      it "記事を削除し、本文なしの 204 を返す" do
+        expect {
+          delete(path, headers:)
+        }.to change(Article, :count).by(-1)
+        expect(Article.exists?(article.id)).to be(false)
+        expect(response).to have_http_status(:no_content)
+        expect(response.body).to be_empty
+      end
+    end
+
+    context "他人の記事の場合" do
+      let(:headers) { auth_header(firebase_id_token(uid: "uid-2")) }
+
+      it "404 と、not_found を返す" do
+        delete(path, headers:)
+
+        expect(response).to have_http_status(:not_found)
+        expect(response.parsed_body).to eq("error" => "not_found")
+      end
+
+      it_behaves_like :not_deleted
+    end
+
+    context "指定した ID の記事がない場合" do
+      let(:path) { "/api/articles/0" }
+
+      it "404 と、not_found を返す" do
+        delete(path, headers:)
+
+        expect(response).to have_http_status(:not_found)
+        expect(response.parsed_body).to eq("error" => "not_found")
+      end
+    end
+
+    shared_examples :authentication_failure do
+      it "401 を返す" do
+        delete(path, headers:)
+
+        expect(response).to have_http_status(:unauthorized)
+      end
+
+      it_behaves_like :not_deleted
+    end
+
+    context "Authorization ヘッダーがない場合" do
+      let(:headers) { {} }
+
+      it_behaves_like :authentication_failure
+    end
+
+    context "別の鍵で署名されている場合" do
+      let(:headers) { auth_header(firebase_id_token(uid: "uid-1", key: OpenSSL::PKey::RSA.generate(2048))) }
+
+      it_behaves_like :authentication_failure
+    end
+  end
 end

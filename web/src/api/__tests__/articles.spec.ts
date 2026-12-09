@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 import { apiFetch } from '@/api/client'
-import { createArticle, fetchArticles } from '../articles'
+import { createArticle, fetchArticle, fetchArticles } from '../articles'
 
 // apiFetch を偽物に差し替える。ID トークンを付ける処理は client.spec.ts で確かめている
 vi.mock('@/api/client', () => ({ apiFetch: vi.fn() }))
@@ -84,5 +84,40 @@ describe('createArticle', () => {
     respond({ error: 'unauthorized' }, 401)
 
     await expect(createArticle({ title: 'タイトル', body: '本文' })).rejects.toThrow()
+  })
+})
+
+describe('fetchArticle', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('GET /api/articles/:id が返した記事を返す', async () => {
+    respond(article, 200)
+
+    expect(await fetchArticle('1')).toEqual(article)
+    expect(sent().path).toBe('/api/articles/1')
+    expect(sent().init.method ?? 'GET').toBe('GET')
+  })
+
+  it('404 の場合、null を返す', async () => {
+    respond({ error: 'not_found' }, 404)
+
+    expect(await fetchArticle('1')).toBeNull()
+  })
+
+  it('404 以外の失敗の場合、エラーを投げる', async () => {
+    respond({}, 500)
+
+    await expect(fetchArticle('1')).rejects.toThrow()
+  })
+
+  // ID は画面のパスから取るので、会員がアドレス欄で変えられる。別の API のパスにならないようにする
+  it('ID に / や ? が入っていても、ID の部分として送る', async () => {
+    respond(article, 200)
+
+    await fetchArticle('a/b?c')
+
+    expect(sent().path).toBe('/api/articles/a%2Fb%3Fc')
   })
 })

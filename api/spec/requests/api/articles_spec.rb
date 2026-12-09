@@ -147,4 +147,46 @@ RSpec.describe "記事の API", type: :request do
       end
     end
   end
+
+  describe "GET /api/articles/:id" do
+    let(:member) { Member.create!(firebase_uid: "uid-1") }
+    let(:article) { Article.create!(member:, title: "タイトル", body: "本文") }
+
+    context "指定した ID の記事がある場合" do
+      it "200 と、その記事を返す" do
+        get "/api/articles/#{article.id}"
+
+        expect(response).to have_http_status(:ok)
+        expect(response.parsed_body).to eq(article_json(article))
+      end
+    end
+
+    it "ログインしていなくても、200 を返す" do
+      get "/api/articles/#{article.id}"
+
+      expect(response).to have_http_status(:ok)
+    end
+
+    # テストの環境では、何もしなくても Rails が 404 を返す。自分で返していることを、本文の形で確かめる
+    shared_examples :not_found do
+      it "404 と、not_found を返す" do
+        get path
+
+        expect(response).to have_http_status(:not_found)
+        expect(response.parsed_body).to eq("error" => "not_found")
+      end
+    end
+
+    context "指定した ID の記事がない場合" do
+      let(:path) { "/api/articles/0" }
+
+      it_behaves_like :not_found
+    end
+
+    context "ID が数字でない場合" do
+      let(:path) { "/api/articles/abc" }
+
+      it_behaves_like :not_found
+    end
+  end
 end

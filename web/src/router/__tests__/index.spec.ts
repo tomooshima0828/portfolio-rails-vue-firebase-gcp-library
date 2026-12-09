@@ -13,6 +13,7 @@ vi.mock('@/firebase', () => ({ auth: fakeAuth }))
 // 画面の中身は、このテストでは使わない。何も描かない画面に差し替える
 vi.mock('@/views/ArticleListView.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/views/ArticleNewView.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/views/ArticleDetailView.vue', () => ({ default: { render: () => null } }))
 
 // 今開いている画面の、登録したときのパス。登録していないパスに移った場合は undefined になる
 // (router は、登録していないパスにも移れてしまうため、currentRoute.value.path では確かめられない)
@@ -40,6 +41,12 @@ describe('ログインのガード', () => {
     await router.push('/articles/new')
 
     expect(openedRoutePath()).toBe('/articles/new')
+  })
+
+  it('未ログインの会員が /articles/:id を開いたとき、詳細画面を開く', async () => {
+    await router.push('/articles/1')
+
+    expect(openedRoutePath()).toBe('/articles/:id')
   })
 
   it('ログイン状態の確認が終わるのを待ってから、開くかどうかを決める', async () => {

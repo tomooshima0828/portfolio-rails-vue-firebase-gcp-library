@@ -4,6 +4,9 @@ import { useRouter } from 'vue-router'
 
 import { useAuthStore } from '@/stores/auth'
 
+// Vite の開発サーバーでは true、npm run build で作ったもの(本番)では false
+const isDevelopment = import.meta.env.DEV
+
 const authStore = useAuthStore()
 const router = useRouter()
 const error = shallowRef<string | null>(null)
@@ -26,6 +29,7 @@ async function signOut() {
 
 <template>
   <header>
+    <p v-if="isDevelopment" class="env-label">Development</p>
     <!-- ログイン状態の確認が終わるまでは、ボタンを出さない -->
     <template v-if="authStore.authStateReady">
       <button v-if="authStore.user" type="button" @click="signOut">ログアウト</button>
@@ -37,3 +41,10 @@ async function signOut() {
     <RouterView />
   </main>
 </template>
+
+<style scoped>
+/* ローカルの画面だと一目で分かるように、目立つ色にする */
+.env-label {
+  background: yellow;
+}
+</style>

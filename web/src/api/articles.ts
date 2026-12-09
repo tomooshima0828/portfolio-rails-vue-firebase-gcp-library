@@ -1,6 +1,5 @@
 import { apiFetch } from '@/api/client'
-
-// GET /api/articles が返す記事の項目。Rails の ArticlesController#article_json に合わせる
+// GET /api/articles と GET /api/articles/:id が返す記事の項目。Rails の ArticlesController#article_json に合わせる
 export type Article = {
   id: number
   title: string
@@ -25,6 +24,17 @@ export async function fetchArticles(): Promise<Article[]> {
   }
   const data = (await response.json()) as { articles: Article[] }
   return data.articles
+}
+
+// 記事を1件取る。404 は「記事がない」なので null で返し、それ以外の失敗はエラーを投げる
+export async function fetchArticle(id: string): Promise<Article | null> {
+  // id は画面のパスから取る値なので、/ や ? が入っても ID の部分に収まるようにする
+  const response = await apiFetch(`/api/articles/${encodeURIComponent(id)}`)
+  if (response.status === 404) return null
+  if (!response.ok) {
+    throw new Error(`記事を取得できませんでした(${response.status})`)
+  }
+  return (await response.json()) as Article
 }
 
 // 記事を作る。422 は会員が直せる失敗なので戻り値で返し、それ以外の失敗はエラーを投げる

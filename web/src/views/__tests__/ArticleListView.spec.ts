@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import type { User } from 'firebase/auth'
 
@@ -57,6 +57,11 @@ async function mountView() {
   return wrapper
 }
 
+// 「記事を書く」のリンク。記事のタイトルもリンクなので、行き先で探す
+function newArticleLink(wrapper: VueWrapper) {
+  return wrapper.findAllComponents(RouterLinkStub).find((link) => link.props('to') === '/articles/new')
+}
+
 const member = { uid: 'uid-1' } as User
 
 describe('ArticleListView', () => {
@@ -75,6 +80,18 @@ describe('ArticleListView', () => {
     // Rails は UTC で返す。画面は日本時間で出す
     expect(items[0]!.text()).toContain('2026/11/7 19:00:00')
     expect(items[1]!.text()).toContain('古い記事')
+  })
+
+  it('記事のタイトルを、その記事の詳細画面へのリンクにする', async () => {
+    const wrapper = await mountView()
+
+    const items = wrapper.findAll('article')
+    const firstLink = items[0]!.findComponent(RouterLinkStub)
+    expect(firstLink.text()).toBe('新しい記事')
+    expect(firstLink.props('to')).toBe('/articles/2')
+    const secondLink = items[1]!.findComponent(RouterLinkStub)
+    expect(secondLink.text()).toBe('古い記事')
+    expect(secondLink.props('to')).toBe('/articles/1')
   })
 
   it('記事が1件もない場合、「記事はまだありません」と表示する', async () => {
@@ -99,9 +116,7 @@ describe('ArticleListView', () => {
 
     await notifyAuthState(member)
 
-    const link = wrapper.findComponent(RouterLinkStub)
-    expect(link.text()).toBe('記事を書く')
-    expect(link.props('to')).toBe('/articles/new')
+    expect(newArticleLink(wrapper)?.text()).toBe('記事を書く')
   })
 
   it('未ログインの間、「記事を書く」のリンクを表示しない', async () => {
@@ -109,6 +124,6 @@ describe('ArticleListView', () => {
 
     await notifyAuthState(null)
 
-    expect(wrapper.findComponent(RouterLinkStub).exists()).toBe(false)
+    expect(newArticleLink(wrapper)).toBeUndefined()
   })
 })

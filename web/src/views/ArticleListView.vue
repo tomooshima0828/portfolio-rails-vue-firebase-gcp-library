@@ -32,7 +32,7 @@ onMounted(async () => {
     <template v-else-if="articles">
       <p v-if="articles.length === 0">記事はまだありません</p>
       <article v-for="article in articles" :key="article.id">
-        <h2>{{ article.title }}</h2>
+        <h2><RouterLink :to="`/articles/${article.id}`">{{ article.title }}</RouterLink></h2>
         <p>{{ article.body }}</p>
         <time :datetime="article.created_at">{{ formatDate(article.created_at) }}</time>
       </article>

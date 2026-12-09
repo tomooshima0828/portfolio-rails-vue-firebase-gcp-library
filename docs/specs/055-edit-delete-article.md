@@ -85,21 +85,23 @@ API を呼ぶ関数
 
 ### 変更するファイル
 
-機能のタスクなので、テストを先に書く(2〜7 の時点ではテストは失敗する)。
+機能のタスクなので、部品ごとに、テストを書いてから実装を書く。テストを書いた時点で、テストが失敗することを確認し、実装を書いた後に、通ることを確認する。
+
+最初は、テストを全部書いてから実装を全部書く順番にしていた。それでは、テストを読むときに、その対象の実装が何ファイルも後になり分かりにくいため、作業中に変更した。2 は変更の前に書いたので、5、6 を書いた時点で通る。
 
 1. `docs/specs/055-edit-delete-article.md`:この仕様書
 2. `api/spec/requests/api/articles_spec.rb`:`PATCH` と `DELETE` の request spec(AC-1〜AC-9)
 3. `web/src/api/__tests__/me.spec.ts`:ログインしている会員を取る関数のテスト(AC-10、AC-11)
-4. `web/src/api/__tests__/articles.spec.ts`:記事を更新・削除する関数のテスト(AC-12〜AC-16)
-5. `web/src/views/__tests__/ArticleDetailView.spec.ts`:編集・削除のボタンのテスト(AC-17〜AC-22)
-6. `web/src/views/__tests__/ArticleEditView.spec.ts`:編集画面のテスト(AC-23〜AC-29)
-7. `web/src/router/__tests__/index.spec.ts`:編集画面のガードのテスト(AC-30、AC-31)
-8. `api/config/routes.rb`:`resources :articles` の `only` に `update` と `destroy` を足す
-9. `api/app/controllers/api/articles_controller.rb`:`update` と `destroy`
-10. `web/src/api/me.ts`:ログインしている会員を取る関数 `fetchMe`
-11. `web/src/api/articles.ts`:記事を更新する関数 `updateArticle` と、削除する関数 `deleteArticle`
-12. `web/src/views/ArticleDetailView.vue`:編集画面へのリンクと、削除のボタン
-13. `web/src/views/ArticleEditView.vue`:編集画面
+4. `web/src/api/me.ts`:ログインしている会員を取る関数 `fetchMe`
+5. `api/config/routes.rb`:`resources :articles` の `only` に `update` と `destroy` を足す
+6. `api/app/controllers/api/articles_controller.rb`:`update` と `destroy`
+7. `web/src/api/__tests__/articles.spec.ts`:記事を更新・削除する関数のテスト(AC-12〜AC-16)
+8. `web/src/api/articles.ts`:記事を更新する関数 `updateArticle` と、削除する関数 `deleteArticle`
+9. `web/src/views/__tests__/ArticleDetailView.spec.ts`:編集・削除のボタンのテスト(AC-17〜AC-22)
+10. `web/src/views/ArticleDetailView.vue`:編集画面へのリンクと、削除のボタン
+11. `web/src/views/__tests__/ArticleEditView.spec.ts`:編集画面のテスト(AC-23〜AC-29)
+12. `web/src/views/ArticleEditView.vue`:編集画面
+13. `web/src/router/__tests__/index.spec.ts`:編集画面のガードのテスト(AC-30、AC-31)
 14. `web/src/router/index.ts`:編集画面の登録
 15. `docs/architecture.md`:「画面」と「API」の表に編集・削除を足し、「機能一覧」の状態を直す
 

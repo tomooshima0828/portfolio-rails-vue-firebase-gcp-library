@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import type { User } from 'firebase/auth'
@@ -81,5 +81,24 @@ describe('App', () => {
 
     expect(firebaseAuth.signOut).toHaveBeenCalled()
     expect(push).toHaveBeenCalledWith('/')
+  })
+})
+
+describe('App の Development の表示', () => {
+  // 切り替えた DEV を、テストのたびに元に戻す
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('Vite の開発サーバーで動いているとき、「Development」と表示する', () => {
+    vi.stubEnv('DEV', true)
+
+    expect(mountApp().text()).toContain('Development')
+  })
+
+  it('ビルドしたもので動いているとき、「Development」を表示しない', () => {
+    vi.stubEnv('DEV', false)
+
+    expect(mountApp().text()).not.toContain('Development')
   })
 })

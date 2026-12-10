@@ -14,6 +14,7 @@ vi.mock('@/firebase', () => ({ auth: fakeAuth }))
 vi.mock('@/views/ArticleListView.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/views/ArticleNewView.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/views/ArticleDetailView.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/views/ArticleEditView.vue', () => ({ default: { render: () => null } }))
 
 // 今開いている画面の、登録したときのパス。登録していないパスに移った場合は undefined になる
 // (router は、登録していないパスにも移れてしまうため、currentRoute.value.path では確かめられない)
@@ -47,6 +48,20 @@ describe('ログインのガード', () => {
     await router.push('/articles/1')
 
     expect(openedRoutePath()).toBe('/articles/:id')
+  })
+
+  it('未ログインの会員が /articles/:id/edit を開いたとき、一覧画面に移す', async () => {
+    await router.push('/articles/1/edit')
+
+    expect(openedRoutePath()).toBe('/')
+  })
+
+  it('ログインしている会員が /articles/:id/edit を開いたとき、詳細画面ではなく編集画面を開く', async () => {
+    fakeAuth.currentUser = { uid: 'uid-1' }
+
+    await router.push('/articles/1/edit')
+
+    expect(openedRoutePath()).toBe('/articles/:id/edit')
   })
 
   it('ログイン状態の確認が終わるのを待ってから、開くかどうかを決める', async () => {

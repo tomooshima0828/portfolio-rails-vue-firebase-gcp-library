@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 
 import { auth } from '@/firebase'
 import ArticleDetailView from '@/views/ArticleDetailView.vue'
+import ArticleEditView from '@/views/ArticleEditView.vue'
 import ArticleListView from '@/views/ArticleListView.vue'
 import ArticleNewView from '@/views/ArticleNewView.vue'
 
@@ -13,6 +14,12 @@ const router = createRouter({
     { path: '/articles/new', component: ArticleNewView, meta: { requiresAuth: true } },
     // URL の :id を、画面の props の id として渡す
     { path: '/articles/:id', component: ArticleDetailView, props: true },
+    {
+      path: '/articles/:id/edit',
+      component: ArticleEditView,
+      props: true,
+      meta: { requiresAuth: true },
+    },
   ],
 })
 

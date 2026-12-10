@@ -7,7 +7,7 @@ Rails.application.routes.draw do
 
   namespace :api do
     get "me", to: "me#show"
-    resources :articles, only: %i[index show create]
+    resources :articles, only: %i[index show create update destroy]
   end
 
   # Defines the root path route ("/")

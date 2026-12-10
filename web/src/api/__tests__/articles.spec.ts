@@ -1,7 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
 import { apiFetch } from '@/api/client'
-import { createArticle, fetchArticle, fetchArticles } from '../articles'
+import {
+  createArticle,
+  deleteArticle,
+  fetchArticle,
+  fetchArticles,
+  updateArticle,
+} from '../articles'
 
 // apiFetch を偽物に差し替える。ID トークンを付ける処理は client.spec.ts で確かめている
 vi.mock('@/api/client', () => ({ apiFetch: vi.fn() }))
@@ -15,9 +21,14 @@ const article = {
   updated_at: '2026-11-07T10:00:00.000Z',
 }
 
-// apiFetch が返す Rails の応答を決める
+// 「Rails が、ステータス status と本文 body のレスポンスを返した」場面を作る。
+// 偽物の apiFetch が、呼ばれたときにこのレスポンスを返すようにする。
+// 作るのはレスポンスだけで、Rails の処理(ID トークンの確認、記事を探すこと)は動かない。
+// 記事の API を呼ぶ関数から見えるのはレスポンスだけなので、これで足りる。Rails の処理は articles_spec.rb(RSpec)で確認している
 function respond(body: unknown, status: number) {
-  vi.mocked(apiFetch).mockResolvedValue(new Response(JSON.stringify(body), { status }))
+  // 204 のように本文を持てないステータスのため、body が null なら本文なしにする
+  const text = body === null ? null : JSON.stringify(body)
+  vi.mocked(apiFetch).mockResolvedValue(new Response(text, { status }))
 }
 
 // 最後に apiFetch へ渡されたパスとオプション
@@ -117,6 +128,83 @@ describe('fetchArticle', () => {
     respond(article, 200)
 
     await fetchArticle('a/b?c')
+
+    expect(sent().path).toBe('/api/articles/a%2Fb%3Fc')
+  })
+})
+
+describe('updateArticle', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('タイトルと本文を JSON にして、PATCH /api/articles/:id に送る', async () => {
+    respond(article, 200)
+
+    await updateArticle('1', { title: 'タイトル', body: '本文' })
+
+    expect(sent().path).toBe('/api/articles/1')
+    expect(sent().init.method).toBe('PATCH')
+    expect(sent().headers.get('Content-Type')).toBe('application/json')
+    expect(JSON.parse(sent().init.body as string)).toEqual({
+      article: { title: 'タイトル', body: '本文' },
+    })
+  })
+
+  it('更新されたとき、更新後の記事を返す', async () => {
+    respond(article, 200)
+
+    expect(await updateArticle('1', { title: 'タイトル', body: '本文' })).toEqual({
+      ok: true,
+      article,
+    })
+  })
+
+  it('422 の場合、項目ごとのエラーを返す', async () => {
+    const errors = { title: ["can't be blank"] }
+    respond({ errors }, 422)
+
+    expect(await updateArticle('1', { title: '', body: '本文' })).toEqual({ ok: false, errors })
+  })
+
+  it('422 以外の失敗(404 など)の場合、エラーを投げる', async () => {
+    respond({ error: 'not_found' }, 404)
+
+    await expect(updateArticle('1', { title: 'タイトル', body: '本文' })).rejects.toThrow()
+  })
+
+  it('ID に / や ? が入っていても、ID の部分として送る', async () => {
+    respond(article, 200)
+
+    await updateArticle('a/b?c', { title: 'タイトル', body: '本文' })
+
+    expect(sent().path).toBe('/api/articles/a%2Fb%3Fc')
+  })
+})
+
+describe('deleteArticle', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('DELETE /api/articles/:id に送り、204 なら正常に終わる', async () => {
+    respond(null, 204)
+
+    await expect(deleteArticle('1')).resolves.toBeUndefined()
+    expect(sent().path).toBe('/api/articles/1')
+    expect(sent().init.method).toBe('DELETE')
+  })
+
+  it('失敗(404 など)の場合、エラーを投げる', async () => {
+    respond({ error: 'not_found' }, 404)
+
+    await expect(deleteArticle('1')).rejects.toThrow()
+  })
+
+  it('ID に / や ? が入っていても、ID の部分として送る', async () => {
+    respond(null, 204)
+
+    await deleteArticle('a/b?c')
 
     expect(sent().path).toBe('/api/articles/a%2Fb%3Fc')
   })

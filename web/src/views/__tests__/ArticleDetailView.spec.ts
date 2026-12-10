@@ -1,12 +1,32 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils'
+import { createPinia } from 'pinia'
+import type { User } from 'firebase/auth'
 
-import { fetchArticle, type Article } from '@/api/articles'
+import { deleteArticle, fetchArticle, type Article } from '@/api/articles'
+import { fetchMe } from '@/api/me'
 import ArticleDetailView from '../ArticleDetailView.vue'
 
-// 記事の API を呼ぶ関数を偽物に差し替える。Rails とのやりとりは articles.spec.ts で確かめている
-vi.mock('@/api/articles', () => ({ fetchArticle: vi.fn() }))
+// Firebase の SDK を偽物に差し替える。ストアがログイン状態を受け取る入口(ArticleListView.spec.ts と同じ)
+// vi.mock は import より先に動くので、偽物は vi.hoisted で先に作っておく
+const firebaseAuth = vi.hoisted(() => ({
+  onAuthStateChanged: vi.fn(),
+  signInWithPopup: vi.fn(),
+  signOut: vi.fn(),
+  GoogleAuthProvider: class {},
+}))
+vi.mock('firebase/auth', () => firebaseAuth)
+vi.mock('@/firebase', () => ({ auth: { name: 'fake-auth' } }))
 
+// 記事の API と、会員の API を呼ぶ関数を偽物に差し替える。Rails とのやりとりは articles.spec.ts と me.spec.ts で確かめている
+vi.mock('@/api/articles', () => ({ fetchArticle: vi.fn(), deleteArticle: vi.fn() }))
+vi.mock('@/api/me', () => ({ fetchMe: vi.fn() }))
+
+// 画面を移す頼み(router.push)を受け取る偽物。どこへ移ろうとしたかだけを見る(ArticleNewView.spec.ts と同じ)
+const push = vi.hoisted(() => vi.fn())
+vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
+
+// member_id が 1 の記事
 const article: Article = {
   id: 1,
   title: 'タイトル',
@@ -16,22 +36,48 @@ const article: Article = {
   updated_at: '2026-11-07T10:00:00.000Z',
 }
 
+// ログインしている会員。Firebase の SDK が渡すもの(uid)と、GET /api/me が返すもの(id)
+const member = { uid: 'uid-1' } as User
+const me = { id: 1, firebase_uid: 'uid-1' }
+const otherMe = { id: 2, firebase_uid: 'uid-2' }
+
 // router は、URL の :id を props の id として渡す(router の props: true)。テストでは、それを直接渡す
 // RouterLink は、本物の router なしで描けるように、行き先(to)だけを持つ偽物にする
 async function mountView(id = '1') {
   const wrapper = mount(ArticleDetailView, {
     props: { id },
-    global: { stubs: { RouterLink: RouterLinkStub } },
+    global: { plugins: [createPinia()], stubs: { RouterLink: RouterLinkStub } },
   })
   // fetchArticle の結果を待つ
   await flushPromises()
   return wrapper
 }
 
+// ストアが onAuthStateChanged に登録した関数を呼んで、Firebase からの知らせを再現する(ArticleListView.spec.ts と同じ)
+async function notifyAuthState(user: User | null) {
+  const listener = firebaseAuth.onAuthStateChanged.mock.lastCall?.[1]
+  listener(user)
+  // fetchMe の結果を待つ
+  await flushPromises()
+}
+
+// 編集画面へのリンク。「一覧に戻る」もリンクなので、行き先で探す
+function editLink(wrapper: VueWrapper) {
+  return wrapper.findAllComponents(RouterLinkStub).find((link) => link.props('to') === '/articles/1/edit')
+}
+
+function deleteButton(wrapper: VueWrapper) {
+  return wrapper.findAll('button').find((button) => button.text() === '削除')
+}
+
 describe('ArticleDetailView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(fetchArticle).mockResolvedValue(article)
+    vi.mocked(fetchMe).mockResolvedValue(me)
+    vi.mocked(deleteArticle).mockResolvedValue()
+    // 確認のダイアログを偽物にする。テストの中では本物のダイアログを出せないため。true が OK、false がキャンセル
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
   })
 
   it('記事のタイトル、本文、投稿日時と、一覧画面へのリンクを表示する', async () => {
@@ -42,9 +88,8 @@ describe('ArticleDetailView', () => {
     expect(wrapper.text()).toContain('本文')
     // Rails は UTC で返す。画面は日本時間で出す
     expect(wrapper.text()).toContain('2026/11/7 19:00:00')
-    const link = wrapper.findComponent(RouterLinkStub)
-    expect(link.text()).toBe('一覧に戻る')
-    expect(link.props('to')).toBe('/')
+    const backLink = wrapper.findAllComponents(RouterLinkStub).find((link) => link.props('to') === '/')
+    expect(backLink?.text()).toBe('一覧に戻る')
   })
 
   it('記事がない場合、「記事が見つかりません」と表示する', async () => {
@@ -61,5 +106,97 @@ describe('ArticleDetailView', () => {
     const wrapper = await mountView()
 
     expect(wrapper.find('[role="alert"]').text()).toBe('記事を取得できませんでした')
+  })
+
+  describe('編集・削除のボタン', () => {
+    it('ログインしている会員の記事なら、編集画面へのリンクと、削除のボタンを表示する', async () => {
+      const wrapper = await mountView()
+
+      await notifyAuthState(member)
+
+      expect(editLink(wrapper)?.text()).toBe('編集')
+      expect(deleteButton(wrapper)).toBeDefined()
+    })
+
+    it('他人の記事なら、どちらも表示しない', async () => {
+      vi.mocked(fetchMe).mockResolvedValue(otherMe)
+      const wrapper = await mountView()
+
+      await notifyAuthState(member)
+
+      expect(editLink(wrapper)).toBeUndefined()
+      expect(deleteButton(wrapper)).toBeUndefined()
+    })
+
+    it('未ログインなら、どちらも表示せず、ログインしている会員を取りにいかない', async () => {
+      const wrapper = await mountView()
+
+      await notifyAuthState(null)
+
+      expect(editLink(wrapper)).toBeUndefined()
+      expect(deleteButton(wrapper)).toBeUndefined()
+      expect(fetchMe).not.toHaveBeenCalled()
+    })
+
+    it('画面を開いたまま、ログイン・ログアウトしたとき、表示を切り替える', async () => {
+      const wrapper = await mountView()
+
+      await notifyAuthState(member)
+      expect(editLink(wrapper)).toBeDefined()
+      expect(deleteButton(wrapper)).toBeDefined()
+
+      await notifyAuthState(null)
+      expect(editLink(wrapper)).toBeUndefined()
+      expect(deleteButton(wrapper)).toBeUndefined()
+    })
+
+    it('ログインしている会員を取れなかった場合、どちらも表示せず、エラーも表示しない', async () => {
+      vi.mocked(fetchMe).mockRejectedValue(new Error('401'))
+      const wrapper = await mountView()
+
+      await notifyAuthState(member)
+
+      expect(editLink(wrapper)).toBeUndefined()
+      expect(deleteButton(wrapper)).toBeUndefined()
+      expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    })
+  })
+
+  describe('削除', () => {
+    // 自分の記事を開き、削除のボタンを押す
+    async function clickDelete() {
+      const wrapper = await mountView('1')
+      await notifyAuthState(member)
+      await deleteButton(wrapper)!.trigger('click')
+      // deleteArticle の結果を待つ
+      await flushPromises()
+      return wrapper
+    }
+
+    it('確認のダイアログで OK を選んだとき、記事を削除し、一覧画面に移る', async () => {
+      await clickDelete()
+
+      expect(window.confirm).toHaveBeenCalled()
+      expect(deleteArticle).toHaveBeenCalledWith('1')
+      expect(push).toHaveBeenCalledWith('/')
+    })
+
+    it('確認のダイアログでキャンセルを選んだ場合、記事を削除しない', async () => {
+      vi.mocked(window.confirm).mockReturnValue(false)
+
+      await clickDelete()
+
+      expect(deleteArticle).not.toHaveBeenCalled()
+      expect(push).not.toHaveBeenCalled()
+    })
+
+    it('削除に失敗した場合、「削除できませんでした」と表示し、画面を移らない', async () => {
+      vi.mocked(deleteArticle).mockRejectedValue(new Error('500'))
+
+      const wrapper = await clickDelete()
+
+      expect(wrapper.find('[role="alert"]').text()).toBe('削除できませんでした')
+      expect(push).not.toHaveBeenCalled()
+    })
   })
 })

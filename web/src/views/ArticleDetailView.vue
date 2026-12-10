@@ -1,14 +1,29 @@
 <script setup lang="ts">
-import { onMounted, shallowRef } from 'vue'
+import { computed, onMounted, shallowRef, watch } from 'vue'
+import { useRouter } from 'vue-router'
 
-import { fetchArticle, type Article } from '@/api/articles'
+import { deleteArticle, fetchArticle, type Article } from '@/api/articles'
+import { fetchMe } from '@/api/me'
+import { useAuthStore } from '@/stores/auth'
 
 // router が、URL の :id を props の id として渡す(router の props: true)
 const props = defineProps<{ id: string }>()
 
+const router = useRouter()
+const authStore = useAuthStore()
+
 // 取ってくるまでは undefined、記事がなければ null。取っている途中に「記事が見つかりません」と出さないため
 const article = shallowRef<Article | null | undefined>(undefined)
 const error = shallowRef<string | null>(null)
+// ログインしている会員の id(Rails の会員の ID)。未ログイン、または取れなかったときは null
+const myMemberId = shallowRef<number | null>(null)
+// 削除に失敗したときの文
+const deleteError = shallowRef<string | null>(null)
+
+// 自分の記事のときだけ、編集・削除のボタンを出す。他人の記事を守るのは API の役目で、ここは表示を決めるだけ
+const isMine = computed(
+  () => article.value != null && myMemberId.value === article.value.member_id,
+)
 
 // Rails は UTC で返すので、日本時間に固定して出す。固定しないと、ブラウザと CI で表示が変わる
 function formatDate(value: string) {
@@ -23,6 +38,34 @@ onMounted(async () => {
     error.value = '記事を取得できませんでした'
   }
 })
+
+// ログイン状態が変わるたびに、ログインしている会員の id を取り直す。
+// 画面を開いた直後は、SDK がログイン状態をまだ読み込んでいないことがあるため、一度だけでなく見張り続ける
+watch(
+  () => authStore.user,
+  async (user) => {
+    myMemberId.value = null
+    if (!user) return
+    try {
+      myMemberId.value = (await fetchMe()).id
+    } catch {
+      // 取れなければ、ボタンを出さないだけにする。記事を読むことには影響しないので、エラーは出さない
+    }
+  },
+  { immediate: true },
+)
+
+// 確認のダイアログで OK を選んだときだけ削除し、一覧画面に移る
+async function remove() {
+  if (!window.confirm('この記事を削除しますか?')) return
+  deleteError.value = null
+  try {
+    await deleteArticle(props.id)
+    await router.push('/')
+  } catch {
+    deleteError.value = '削除できませんでした'
+  }
+}
 </script>
 
 <template>
@@ -33,6 +76,11 @@ onMounted(async () => {
       <h1>{{ article.title }}</h1>
       <time :datetime="article.created_at">{{ formatDate(article.created_at) }}</time>
       <p class="body">{{ article.body }}</p>
+      <div v-if="isMine">
+        <RouterLink :to="`/articles/${article.id}/edit`">編集</RouterLink>
+        <button type="button" @click="remove">削除</button>
+      </div>
+      <p v-if="deleteError" role="alert">{{ deleteError }}</p>
     </article>
     <RouterLink to="/">一覧に戻る</RouterLink>
   </section>

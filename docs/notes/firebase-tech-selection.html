@@ -203,7 +203,7 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
   <header class="top">
     <p class="eyebrow">Issue に紐づかない · 技術選定の学習メモ(推測)</p>
     <h1>Firebase と Google Cloud に至る技術選定(推測)</h1>
-    <p class="lead">このプロジェクトでは、募集要項に Firebase があったことを理由に Firebase を選びました。このページでは、題材としてリベシティを取り上げ、「Rails、Firebase、Google Cloud」という組み合わせに至った技術選定の過程を、外から観察できた事実をもとに、推測で組み立て直します。AWS ではなく Google Cloud になった理由と、候補の選別の方法が中心です。</p>
+    <p class="lead">このプロジェクトでは、想定する要件に Firebase があったことを理由に Firebase を選びました。このページでは、題材として、ある会員制のコミュニティサービス(以下、題材のサービス)を取り上げ、「Rails、Firebase、Google Cloud」という組み合わせに至った技術選定の過程を、外から観察できた事実をもとに、推測で組み立て直します。AWS ではなく Google Cloud になった理由と、候補の選別の方法が中心です。</p>
     <div class="note">
       <p><strong>技術選定</strong>:サービスを作るときに、使う言語、フレームワーク、クラウド、外部のサービスを決めることです。</p>
       <p><strong>マネージドサービス</strong>:サーバーの運用、増強、更新を、提供元(Google や AWS)が受け持つサービスです。使う側は、設定と料金の支払いだけを行います。</p>
@@ -378,7 +378,7 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
     <p>結論から言うと、<strong>他社との差にならず、自分たちで作ると運用が重い3つ(ログイン、プッシュ通知、データの保存と読み取り)を、マネージドサービスに任せる</strong>と決めたと推測します。理由は3つです。以下、理由ごとに、選別のポイントになる言葉を説明します。</p>
 
     <h3>理由1:作り込んでも、会員にとっての価値は増えない</h3>
-    <p><strong>他社との差(差別化)</strong>とは、会員がほかのサービスではなく、このサービスを選ぶ理由になる部分です。リベシティであれば、コミュニティの中身や、会員向けのコンテンツがあたると考えます。</p>
+    <p><strong>他社との差(差別化)</strong>とは、会員がほかのサービスではなく、このサービスを選ぶ理由になる部分です。題材のサービスであれば、コミュニティの中身や、会員向けのコンテンツがあたると考えます。</p>
     <p>ログイン、プッシュ通知、データを保存して返す仕組みは、正しく動くことが当たり前の機能です。動かなければ会員は困りますが、ほかのサービスより優れていても、それを理由に入会する会員はいません。そのため、ここに開発の時間を使っても、他社との差は広がりません。</p>
 
     <h3>理由2:自分たちで作ると、運用が終わらない</h3>
@@ -1086,7 +1086,7 @@ const posts = await getDocs(query(collection(db, "posts"),
         </tbody>
       </table>
     </div>
-    <p>この基準を当てはめると、リベシティのデータは、次のように分担していると推測します。</p>
+    <p>この基準を当てはめると、題材のサービスのデータは、次のように分担していると推測します。</p>
     <div class="tablewrap">
       <table>
         <thead><tr><th>データ・処理</th><th>置き場所(推測)</th><th>理由</th></tr></thead>
@@ -1109,10 +1109,10 @@ const posts = await getDocs(query(collection(db, "posts"),
 
   <section id="project">
     <h2><span class="num">7</span>このプロジェクトとの対応と、面接で質問するとよいこと</h2>
-    <p>このプロジェクトは Web だけですが、構成の考え方は、推測したリベシティの構成と同じです。</p>
+    <p>このプロジェクトは Web だけですが、構成の考え方は、推測した題材のサービスの構成と同じです。</p>
     <div class="tablewrap">
       <table>
-        <thead><tr><th>受け持つこと</th><th>リベシティ(推測)</th><th>このプロジェクト</th></tr></thead>
+        <thead><tr><th>受け持つこと</th><th>題材のサービス(推測)</th><th>このプロジェクト</th></tr></thead>
         <tbody>
           <tr><td>ログイン</td><td>Firebase Authentication(メールアドレスとパスワード)</td><td>Firebase Authentication(Google ログイン)。Rails が ID トークンを検証する</td></tr>
           <tr><td>端末が直接読むデータ</td><td>Cloud Firestore</td><td>Cloud Firestore(予定。リアルタイム機能で使う)</td></tr>
@@ -1135,7 +1135,7 @@ const posts = await getDocs(query(collection(db, "posts"),
   <section id="unverified">
     <h2><span class="num">8</span>確認していないこと</h2>
     <ul>
-      <li><strong>リベシティの実際の構成と経緯。</strong>観察できたのは、募集要項、Web 版のブラウザの通信と画面、スマホに届く通知(1章)だけです。技術選定の手順、導入の順番、当時の比較は、すべて推測です。最初に作ったエンジニアや受託開発会社が Firebase に慣れていた、という理由だけで決まった可能性もあります。</li>
+      <li><strong>題材のサービスの実際の構成と経緯。</strong>観察できたのは、募集要項、Web 版のブラウザの通信と画面、スマホに届く通知(1章)だけです。技術選定の手順、導入の順番、当時の比較は、すべて推測です。最初に作ったエンジニアや受託開発会社が Firebase に慣れていた、という理由だけで決まった可能性もあります。</li>
       <li><strong>Firestore に置いているデータ。</strong>タイムラインや通知が Firestore から読まれているかは、通信の中身までは確認していません。6章の表は推測です。</li>
       <li><strong>リアルタイム配信を使っている画面。</strong>観察したタイムラインと通知の一覧は、リアルタイム配信ではありませんでした。ほかの画面(チャットなど)で使っているかは、確認していません。</li>
       <li><strong>スマホのアプリの通信と、通知の送り方。</strong>アプリが Firebase の SDK を使っているか、iOS の通知を FCM から送っているか、APNs に直接送っているかは、外からは分かりません。</li>
@@ -1143,7 +1143,7 @@ const posts = await getDocs(query(collection(db, "posts"),
       <li><strong>AWS Amplify と Cognito の評価。</strong>「設定と習得に時間がかかる」は一般的な評判で、私が比較して確かめたものではありません。</li>
       <li><strong>料金の具体的な値。</strong>Firebase Authentication の無料の範囲や、Firestore の読み取りの単価は、プランと時期で変わります。必要になったら、公式の料金ページで確認します。</li>
       <li><strong>Firestore の制限の値。</strong>6章の「<code>in</code> に渡せる ID は1回に30件まで」は、私の知識による値で、今回は公式文書を見て確認していません。制限の値は変わることがあるので、実装の前に、公式文書の「クエリの制限」を確認します。</li>
-      <li><strong>Supabase の成熟の時期。</strong>リベシティの公開の時期と、Supabase が選択肢として成熟した時期の前後関係は、確認していません。</li>
+      <li><strong>Supabase の成熟の時期。</strong>題材のサービスの公開の時期と、Supabase が選択肢として成熟した時期の前後関係は、確認していません。</li>
     </ul>
   </section>
 

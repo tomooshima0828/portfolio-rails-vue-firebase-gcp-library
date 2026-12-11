@@ -1,16 +1,13 @@
 # Knowledge Library(仮)
 
-会員がノウハウ記事を投稿・検索・ブックマークできる「ノウハウ図書館」風の Web サービス。
+会員がノウハウ記事を投稿・検索・ブックマークできる Web サービス。
 Rails API + Vue 3 の SPA を、Firebase(認証・リアルタイム機能)と Google Cloud(実行基盤・運用)の上で動かす構成にしている。
 
 > 作成中。フェーズ2(本番へのデプロイ)まで完了し、本番(https://knowledge-library-prod.web.app)でログインから記事の投稿・一覧まで動く。次はフェーズ3(記事機能をそろえる)。
 
 ## 目的
 
-リベシティ「Railsエンジニア」求人(業務委託・フルリモート)の要件を、動くもので示すためのポートフォリオ。
-
-- 求人:https://libegroup.com/job.html?id=nl443jkkx8a
-- 担当サービス:ノウハウ図書館、スキルマーケットなどのリベシティ関連 Web サービスの開発・保守
+Rails エンジニア(業務委託・フルリモート)の案件で求められることが多い要件を、動くもので示すためのポートフォリオ。
 
 ## ドキュメント
 
@@ -145,11 +142,11 @@ docker compose run --rm api bin/rails db:prepare  # DB を作り直す
 - **ログインのポップアップで「auth/unauthorized-domain」と出る**:Firebase のコンソールの「Authentication」の「設定」で、「承認済みドメイン」に `localhost` があるかを確かめる(初めから入っている)。
 - **VS Code で、`.vue` や `.ts` の import に赤線が出る**:`web/node_modules` がまだない。`docker compose run --rm web npm ci` を実行する。それでも消えないときは、コマンドパレットの「Developer: Reload Window」で VS Code を読み込み直す。
 
-## 求人要件と、このポートフォリオでの示し方
+## 想定する要件と、このポートフォリオでの示し方
 
 ### 必須スキル
 
-| 求人の要件 | このリポジトリで示すこと |
+| 要件 | このリポジトリで示すこと |
 |---|---|
 | Firebase / Google Cloud を使った開発経験 | Firebase Auth のログインを Rails 側で検証、Firestore でリアルタイム機能、Rails を Cloud Run + Cloud SQL で本番運用 |
 | Git / GitHub の操作経験 | GitHub Flow、Issue 起点の PR、PR テンプレート、ブランチ保護 |
@@ -163,7 +160,7 @@ docker compose run --rm api bin/rails db:prepare  # DB を作り直す
 
 ### 歓迎スキル
 
-| 求人の要件 | このリポジトリで示すこと |
+| 要件 | このリポジトリで示すこと |
 |---|---|
 | 大規模 Rails アプリの保守・改善 | 計測 → 改善 → 再計測の記録(改善前後の数値を残す) |
 | リードエンジニア経験 | 設計判断の記録(ADR)、レビュー観点の明文化 |

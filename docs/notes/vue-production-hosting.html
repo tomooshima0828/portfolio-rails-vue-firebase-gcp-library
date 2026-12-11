@@ -453,7 +453,7 @@
 <h2><span class="num">7.</span>このプロジェクトでの位置づけ</h2>
 
 <ul>
-  <li>Firebase と Cloud Run を組み合わせる構成では、A は公式ドキュメントでも紹介されている定番の形。求人の「Firebase / Google Cloud を使った開発経験」を説明する材料にもなる。</li>
+  <li>Firebase と Cloud Run を組み合わせる構成では、A は公式ドキュメントでも紹介されている定番の形。必須要件の「Firebase / Google Cloud を使った開発経験」を説明する材料にもなる。</li>
   <li><strong>A を選ぶと、README で優先度 A になっている rack-cors の意味が変わる。</strong>本番は同じオリジンになるので、CORS が必要なのはローカル開発(Vite の 5173 番ポート → Rails の 3000 番ポート)だけになる。しかも Vite の proxy 機能を使えば、ローカルでも不要にできる。D を選んだ場合は、本番でも rack-cors が必要。</li>
   <li>つまり A と D のどちらを選ぶかは、rack-cors の扱いにも関わる設計上の分かれ道になる。</li>
 </ul>

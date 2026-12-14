@@ -21,6 +21,19 @@ const article = {
   updated_at: '2026-11-07T10:00:00.000Z',
 }
 
+// 一覧の API が返す記事。本文(body)の代わりに、抜粋(excerpt)を持つ
+const articleSummary = {
+  id: 1,
+  title: 'タイトル',
+  excerpt: '本文の抜粋',
+  member_id: 1,
+  created_at: '2026-11-07T10:00:00.000Z',
+  updated_at: '2026-11-07T10:00:00.000Z',
+}
+
+// 一覧の API が、記事と一緒に返すページの情報
+const meta = { page: 2, per_page: 20, total_count: 21, total_pages: 2 }
+
 // 「Rails が、ステータス status と本文 body のレスポンスを返した」場面を作る。
 // 偽物の apiFetch が、呼ばれたときにこのレスポンスを返すようにする。
 // 作るのはレスポンスだけで、Rails の処理(ID トークンの確認、記事を探すこと)は動かない。
@@ -42,18 +55,19 @@ describe('fetchArticles', () => {
     vi.clearAllMocks()
   })
 
-  it('GET /api/articles が返した記事の配列を返す', async () => {
-    respond({ articles: [article] }, 200)
+  // 1ページ目だと、ページ番号を無視して1ページ目を取る誤りを見落とすので、2ページ目で確かめる
+  it('指定したページを GET /api/articles?page=N で取り、記事とページの情報を返す', async () => {
+    respond({ articles: [articleSummary], meta }, 200)
 
-    expect(await fetchArticles()).toEqual([article])
-    expect(sent().path).toBe('/api/articles')
+    expect(await fetchArticles(2)).toEqual({ articles: [articleSummary], meta })
+    expect(sent().path).toBe('/api/articles?page=2')
     expect(sent().init.method ?? 'GET').toBe('GET')
   })
 
   it('失敗した場合、エラーを投げる', async () => {
     respond({}, 500)
 
-    await expect(fetchArticles()).rejects.toThrow()
+    await expect(fetchArticles(1)).rejects.toThrow()
   })
 })
 

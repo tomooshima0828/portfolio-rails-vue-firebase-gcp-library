@@ -9,7 +9,14 @@ import ArticleNewView from '@/views/ArticleNewView.vue'
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    { path: '/', component: ArticleListView },
+    {
+      path: '/',
+      component: ArticleListView,
+      // URL の ?page= を数にして、画面の props の page として渡す。数にできなければ 1 にする。
+      // route は、Vue Router が URL を読んで自動で作り、この関数を呼ぶときに渡す(?page=2 なら route.query.page は "2")。
+      // 2.5 や -1 などが正しいページかの判断は、API が行う(画面は API が返したページ番号を表示に使う)
+      props: (route) => ({ page: Number(route.query.page) || 1 }),
+    },
     // ログインが必要な画面には requiresAuth を付ける。下のガードがこれを見る
     { path: '/articles/new', component: ArticleNewView, meta: { requiresAuth: true } },
     // URL の :id を、画面の props の id として渡す
@@ -21,6 +28,11 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
   ],
+  // 画面を移ったとき、先頭から表示する。「次へ」は一覧の下にあるので、何もしないと下までスクロールしたままになる。
+  // ブラウザの「戻る」「進む」のときは、前にいた位置(savedPosition)に戻す
+  scrollBehavior(_to, _from, savedPosition) {
+    return savedPosition ?? { top: 0 }
+  },
 })
 
 // 画面を開く前に通る関所。ログインが必要な画面は、未ログインなら一覧画面に移す

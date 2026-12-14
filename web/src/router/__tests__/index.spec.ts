@@ -86,3 +86,35 @@ describe('ログインのガード', () => {
     expect(openedRoutePath()).toBe('/articles/new')
   })
 })
+
+// 一覧画面そのものは描かないので、router に登録した props の関数を、開いた URL で呼んで、渡す値を確かめる
+function listViewProps() {
+  const route = router.currentRoute.value
+  const props = route.matched[0]!.props.default as (to: typeof route) => Record<string, unknown>
+  return props(route)
+}
+
+describe('一覧画面に渡すページ番号', () => {
+  beforeEach(async () => {
+    fakeAuth.authStateReady.mockResolvedValue(undefined)
+    await router.push('/articles/1')
+  })
+
+  it('/?page=2 を開いたとき、一覧画面にページ番号 2 を渡す', async () => {
+    await router.push('/?page=2')
+
+    expect(listViewProps()).toEqual({ page: 2 })
+  })
+
+  it('/ を開いたとき、一覧画面にページ番号 1 を渡す', async () => {
+    await router.push('/')
+
+    expect(listViewProps()).toEqual({ page: 1 })
+  })
+
+  it('page が数でない場合(/?page=abc)、一覧画面にページ番号 1 を渡す', async () => {
+    await router.push('/?page=abc')
+
+    expect(listViewProps()).toEqual({ page: 1 })
+  })
+})

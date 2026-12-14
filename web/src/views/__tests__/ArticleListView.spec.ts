@@ -3,7 +3,7 @@ import { flushPromises, mount, RouterLinkStub, type VueWrapper } from '@vue/test
 import { createPinia } from 'pinia'
 import type { User } from 'firebase/auth'
 
-import { fetchArticles, type Article } from '@/api/articles'
+import { fetchArticles, type ArticleSummary, type PageMeta } from '@/api/articles'
 import ArticleListView from '../ArticleListView.vue'
 
 // Firebase の SDK を偽物に差し替える。ストアがログイン状態を受け取る入口(App.spec.ts と同じ)
@@ -21,11 +21,11 @@ vi.mock('@/firebase', () => ({ auth: { name: 'fake-auth' } }))
 vi.mock('@/api/articles', () => ({ fetchArticles: vi.fn() }))
 
 // API が返す順(新しい順)の記事
-const articles: Article[] = [
+const articles: ArticleSummary[] = [
   {
     id: 2,
     title: '新しい記事',
-    body: '新しい本文',
+    excerpt: '新しい記事の抜粋',
     member_id: 1,
     created_at: '2026-11-07T10:00:00.000Z',
     updated_at: '2026-11-07T10:00:00.000Z',
@@ -33,12 +33,21 @@ const articles: Article[] = [
   {
     id: 1,
     title: '古い記事',
-    body: '古い本文',
+    excerpt: '古い記事の抜粋',
     member_id: 1,
     created_at: '2026-11-06T10:00:00.000Z',
     updated_at: '2026-11-06T10:00:00.000Z',
   },
 ]
+
+// 偽物の fetchArticles が、記事 items と、ページの情報を返すようにする。
+// ページの情報は、指定しなかった項目を「全1ページの1ページ目」にする
+function respond(items: ArticleSummary[], meta: Partial<PageMeta> = {}) {
+  vi.mocked(fetchArticles).mockResolvedValue({
+    articles: items,
+    meta: { page: 1, per_page: 20, total_count: items.length, total_pages: 1, ...meta },
+  })
+}
 
 // ストアが onAuthStateChanged に登録した関数を呼んで、Firebase からの知らせを再現する
 async function notifyAuthState(user: User | null) {
@@ -47,14 +56,21 @@ async function notifyAuthState(user: User | null) {
   await flushPromises()
 }
 
+// ページ番号は、本物の画面では router が URL の ?page= から渡す。ここでは props で直接渡す。
 // RouterLink は、本物の router なしで描けるように、行き先(to)だけを持つ偽物にする
-async function mountView() {
+async function mountView(page = 1) {
   const wrapper = mount(ArticleListView, {
+    props: { page },
     global: { plugins: [createPinia()], stubs: { RouterLink: RouterLinkStub } },
   })
   // fetchArticles の結果を待つ
   await flushPromises()
   return wrapper
+}
+
+// 表示の文字で、リンクを探す。「前へ」「次へ」など
+function linkByText(wrapper: VueWrapper, text: string) {
+  return wrapper.findAllComponents(RouterLinkStub).find((link) => link.text() === text)
 }
 
 // 「記事を書く」のリンク。記事のタイトルもリンクなので、行き先で探す
@@ -67,16 +83,16 @@ const member = { uid: 'uid-1' } as User
 describe('ArticleListView', () => {
   beforeEach(() => {
     vi.clearAllMocks()
-    vi.mocked(fetchArticles).mockResolvedValue(articles)
+    respond(articles)
   })
 
-  it('記事のタイトル、本文、投稿日時を、API が返した順に表示する', async () => {
+  it('記事のタイトル、抜粋、投稿日時を、API が返した順に表示する', async () => {
     const wrapper = await mountView()
 
     const items = wrapper.findAll('article')
     expect(items).toHaveLength(2)
     expect(items[0]!.text()).toContain('新しい記事')
-    expect(items[0]!.text()).toContain('新しい本文')
+    expect(items[0]!.text()).toContain('新しい記事の抜粋')
     // Rails は UTC で返す。画面は日本時間で出す
     expect(items[0]!.text()).toContain('2026/11/7 19:00:00')
     expect(items[1]!.text()).toContain('古い記事')
@@ -94,13 +110,90 @@ describe('ArticleListView', () => {
     expect(secondLink.props('to')).toBe('/articles/1')
   })
 
-  it('記事が1件もない場合、「記事はまだありません」と表示する', async () => {
-    vi.mocked(fetchArticles).mockResolvedValue([])
+  it('受け取ったページ番号で、記事の一覧を取る', async () => {
+    respond(articles, { page: 2, total_pages: 3 })
+
+    await mountView(2)
+
+    expect(fetchArticles).toHaveBeenCalledWith(2)
+  })
+
+  it('今のページと全ページ数を表示する', async () => {
+    respond(articles, { page: 2, total_pages: 3 })
+
+    const wrapper = await mountView(2)
+
+    expect(wrapper.text()).toContain('2 / 3 ページ')
+  })
+
+  it('2ページ目以降では、前のページへの「前へ」のリンクを表示する', async () => {
+    respond(articles, { page: 2, total_pages: 3 })
+
+    const wrapper = await mountView(2)
+
+    expect(linkByText(wrapper, '前へ')?.props('to')).toBe('/?page=1')
+  })
+
+  it('1ページ目では、「前へ」のリンクを表示しない', async () => {
+    respond(articles, { page: 1, total_pages: 3 })
+
+    const wrapper = await mountView(1)
+
+    expect(linkByText(wrapper, '前へ')).toBeUndefined()
+  })
+
+  it('最後のページより前では、次のページへの「次へ」のリンクを表示する', async () => {
+    respond(articles, { page: 2, total_pages: 3 })
+
+    const wrapper = await mountView(2)
+
+    expect(linkByText(wrapper, '次へ')?.props('to')).toBe('/?page=3')
+  })
+
+  it('最後のページでは、「次へ」のリンクを表示しない', async () => {
+    respond(articles, { page: 3, total_pages: 3 })
+
+    const wrapper = await mountView(3)
+
+    expect(linkByText(wrapper, '次へ')).toBeUndefined()
+  })
+
+  // 「次へ」で / から /?page=2 に移るとき、router は画面を作り直さず、props の page だけを変える。setProps でそれを再現する
+  it('表示中にページ番号が変わったとき、そのページの記事を取り直して表示する', async () => {
+    respond(articles, { page: 2, total_pages: 3 })
+    const wrapper = await mountView(2)
+    const thirdPage = [{ ...articles[1]!, id: 3, title: '3ページ目の記事' }]
+    respond(thirdPage, { page: 3, total_pages: 3 })
+
+    await wrapper.setProps({ page: 3 })
+    await flushPromises()
+
+    expect(fetchArticles).toHaveBeenLastCalledWith(3)
+    const items = wrapper.findAll('article')
+    expect(items).toHaveLength(1)
+    expect(items[0]!.text()).toContain('3ページ目の記事')
+    expect(wrapper.text()).toContain('3 / 3 ページ')
+  })
+
+  it('記事が1件もない場合、「記事はまだありません」と表示し、ページの表示と「前へ」「次へ」を表示しない', async () => {
+    respond([], { total_count: 0, total_pages: 0 })
 
     const wrapper = await mountView()
 
     expect(wrapper.findAll('article')).toHaveLength(0)
     expect(wrapper.text()).toContain('記事はまだありません')
+    // ページの表示と「前へ」「次へ」は、nav の中にまとめて置く
+    expect(wrapper.find('nav').exists()).toBe(false)
+  })
+
+  it('記事はあるが、開いたページに記事がない場合、「このページには記事がありません」と、1ページ目へのリンクを表示する', async () => {
+    respond([], { page: 5, total_count: 21, total_pages: 2 })
+
+    const wrapper = await mountView(5)
+
+    expect(wrapper.text()).toContain('このページには記事がありません')
+    expect(linkByText(wrapper, '1ページ目へ')?.props('to')).toBe('/')
+    expect(wrapper.find('nav').exists()).toBe(false)
   })
 
   it('記事の一覧を取れなかった場合、エラーを表示する', async () => {

@@ -1,5 +1,5 @@
 import { apiFetch } from '@/api/client'
-// GET /api/articles と GET /api/articles/:id が返す記事の項目。Rails の ArticlesController#article_json に合わせる
+// 記事の詳細・作成・更新の API が返す記事の項目。Rails の ArticlesController#article_json に合わせる
 export type Article = {
   id: number
   title: string
@@ -7,6 +7,24 @@ export type Article = {
   member_id: number
   created_at: string
   updated_at: string
+}
+
+// 記事の一覧の API が返す記事の項目。本文(body)の代わりに、抜粋(excerpt)を持つ。
+export type ArticleSummary = {
+  id: number
+  title: string
+  excerpt: string
+  member_id: number
+  created_at: string
+  updated_at: string
+}
+
+// 記事の一覧の API が、記事と一緒に返すページの情報
+export type PageMeta = {
+  page: number
+  per_page: number
+  total_count: number
+  total_pages: number
 }
 
 // 422 のときに Rails が返す、項目ごとのエラー。{ title: ["can't be blank"] } の形
@@ -17,14 +35,16 @@ export type SaveArticleResult =
   | { ok: true; article: Article }
   | { ok: false; errors: ArticleErrors }
 
-// 記事の一覧を、Rails が返した順(新しい順)で返す
-export async function fetchArticles(): Promise<Article[]> {
-  const response = await apiFetch('/api/articles')
+// 記事の一覧の、指定したページの記事(Rails が返した順。新しい順)と、ページの情報を返す
+export async function fetchArticles(
+  page: number,
+): Promise<{ articles: ArticleSummary[]; meta: PageMeta }> {
+  // page は number 型で、数字以外は入らないので、encodeURIComponent はしない
+  const response = await apiFetch(`/api/articles?page=${page}`)
   if (!response.ok) {
     throw new Error(`記事の一覧を取得できませんでした(${response.status})`)
   }
-  const data = (await response.json()) as { articles: Article[] }
-  return data.articles
+  return (await response.json()) as { articles: ArticleSummary[]; meta: PageMeta }
 }
 
 // 記事を1件取る。404 は「記事がない」なので null で返し、それ以外の失敗はエラーを投げる

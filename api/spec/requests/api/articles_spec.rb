@@ -13,6 +13,18 @@ RSpec.describe "記事の API", type: :request do
     }
   end
 
+  # 一覧の API が返す記事と同じ形の Hash にする。一覧は、本文(body)の代わりに抜粋(excerpt)を返す
+  def article_summary_json(article, excerpt: article.body)
+    {
+      "id" => article.id,
+      "title" => article.title,
+      "excerpt" => excerpt,
+      "member_id" => article.member_id,
+      "created_at" => article.created_at.as_json,
+      "updated_at" => article.updated_at.as_json
+    }
+  end
+
   describe "POST /api/articles" do
     before { stub_firebase_public_keys }
 
@@ -107,22 +119,29 @@ RSpec.describe "記事の API", type: :request do
   end
 
   describe "GET /api/articles" do
+    let(:member) { Member.create!(firebase_uid: "uid-1") }
+
+    # 記事を count 件作る。作成日時を1時間ずつずらすので、返す配列は新しい順に並ぶ
+    def create_articles(count)
+      Array.new(count) do |i|
+        Article.create!(member:, title: "#{i + 1}時間前", body: "本文", created_at: (i + 1).hours.ago)
+      end
+    end
+
     context "複数の会員の記事がある場合" do
       it "すべての会員の記事を、新しい順に返す" do
-        member1 = Member.create!(firebase_uid: "uid-1")
-        member2 = Member.create!(firebase_uid: "uid-2")
+        other_member = Member.create!(firebase_uid: "uid-2")
         # id の順と作成日時の順をずらし、作成日時で並べていることを確かめる
-        oldest = Article.create!(member: member1, title: "2日前", body: "本文", created_at: 2.days.ago)
-        newest = Article.create!(member: member2, title: "1時間前", body: "本文", created_at: 1.hour.ago)
-        middle = Article.create!(member: member1, title: "1日前", body: "本文", created_at: 1.day.ago)
+        oldest = Article.create!(member:, title: "2日前", body: "本文", created_at: 2.days.ago)
+        newest = Article.create!(member: other_member, title: "1時間前", body: "本文", created_at: 1.hour.ago)
+        middle = Article.create!(member:, title: "1日前", body: "本文", created_at: 1.day.ago)
 
         get "/api/articles"
 
-        expect(response.parsed_body).to eq("articles" => [ article_json(newest), article_json(middle), article_json(oldest) ])
+        expect(response.parsed_body["articles"]).to eq([ article_summary_json(newest), article_summary_json(middle), article_summary_json(oldest) ])
       end
 
       it "作成日時が同じ記事は、id の大きい順に返す" do
-        member = Member.create!(firebase_uid: "uid-1")
         created_at = 1.hour.ago
         first = Article.create!(member:, title: "先", body: "本文", created_at:)
         second = Article.create!(member:, title: "後", body: "本文", created_at:)
@@ -133,6 +152,86 @@ RSpec.describe "記事の API", type: :request do
       end
     end
 
+    # 1ページ目が20件で埋まり、2ページ目に1件残る、最小の件数
+    context "記事が21件ある場合" do
+      let!(:articles) { create_articles(21) }
+      let(:first_page_ids) { articles.first(20).map(&:id) }
+
+      it "1ページ目に、新しい順の20件を返す" do
+        get "/api/articles", params: { page: 1 }
+
+        expect(response.parsed_body["articles"].pluck("id")).to eq(first_page_ids)
+      end
+
+      it "2ページ目に、残りの1件を返す" do
+        get "/api/articles", params: { page: 2 }
+
+        expect(response.parsed_body["articles"].pluck("id")).to eq([ articles.last.id ])
+      end
+
+      it "記事と一緒に、ページの情報を返す" do
+        get "/api/articles", params: { page: 2 }
+
+        expect(response.parsed_body["meta"]).to eq("page" => 2, "per_page" => 20, "total_count" => 21, "total_pages" => 2)
+      end
+
+      it "page を指定しない場合、1ページ目を返す" do
+        get "/api/articles"
+
+        expect(response.parsed_body["articles"].pluck("id")).to eq(first_page_ids)
+        expect(response.parsed_body["meta"]["page"]).to eq(1)
+      end
+
+      # 2.5 と 2abc は、to_i で読むと 2 になる。2ページ目ではなく1ページ目を返すことで、to_i を使っていないことも確かめる
+      [ "0", "-1", "abc", "2.5", "2abc" ].each do |page|
+        it "page が #{page} の場合、1ページ目を返す" do
+          get "/api/articles", params: { page: }
+
+          expect(response.parsed_body["articles"].pluck("id")).to eq(first_page_ids)
+          expect(response.parsed_body["meta"]["page"]).to eq(1)
+        end
+      end
+
+      it "page が最後のページより後の場合、200 と、空の articles と、ページの情報を返す" do
+        get "/api/articles", params: { page: 3 }
+
+        expect(response).to have_http_status(:ok)
+        expect(response.parsed_body).to eq(
+          "articles" => [],
+          "meta" => { "page" => 3, "per_page" => 20, "total_count" => 21, "total_pages" => 2 }
+        )
+      end
+
+      # OFFSET の値が、データベースの整数(bigint)で扱える上限を超える大きさ
+      it "page が非常に大きい数の場合も、200 と空の articles を返す" do
+        get "/api/articles", params: { page: 10**20 }
+
+        expect(response).to have_http_status(:ok)
+        expect(response.parsed_body["articles"]).to eq([])
+      end
+    end
+
+    # 文字数は、日本語でも1文字を1と数える。100文字と101文字の境目で確かめる
+    context "本文が100文字の場合" do
+      it "抜粋は本文のままにする" do
+        article = Article.create!(member:, title: "100文字", body: "あ" * 100)
+
+        get "/api/articles"
+
+        expect(response.parsed_body["articles"]).to eq([ article_summary_json(article) ])
+      end
+    end
+
+    context "本文が101文字の場合" do
+      it "抜粋は、先頭の100文字の後に「…」を付ける" do
+        article = Article.create!(member:, title: "101文字", body: "あ" * 100 + "い")
+
+        get "/api/articles"
+
+        expect(response.parsed_body["articles"]).to eq([ article_summary_json(article, excerpt: "あ" * 100 + "…") ])
+      end
+    end
+
     it "ログインしていなくても、200 を返す" do
       get "/api/articles"
 
@@ -140,10 +239,13 @@ RSpec.describe "記事の API", type: :request do
     end
 
     context "記事が1件もない場合" do
-      it "空の articles を返す" do
+      it "空の articles と、件数が0のページの情報を返す" do
         get "/api/articles"
 
-        expect(response.parsed_body).to eq("articles" => [])
+        expect(response.parsed_body).to eq(
+          "articles" => [],
+          "meta" => { "page" => 1, "per_page" => 20, "total_count" => 0, "total_pages" => 0 }
+        )
       end
     end
   end

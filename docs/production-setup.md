@@ -25,6 +25,7 @@
 | データベース、DB の利用者 | `api_production`、`api`(パスワードで認証する) |
 | 鍵の金庫(Secret Manager) | シークレット `db-password`。中身は利用者 `api` のパスワード。サービス `api` とジョブ `migrate` は版 `1` を使う。#49 でシークレットごと作り直した(3.12) |
 | 表を作るジョブ(Cloud Run) | ジョブ `migrate`。`bin/rails db:migrate` を実行する |
+| サンプルの記事 | 会員 `sample-member`(`firebase_uid`)の記事 45件。`api/db/seeds.rb` を、ジョブ `migrate` の引数を差し替えて入れる(8章) |
 | 画面の URL(Firebase Hosting) | `https://knowledge-library-prod.web.app`。`/api/**` は Cloud Run のサービス `api` へ転送する(`firebase.json`) |
 | Firebase Auth | ログインの方法は Google。ウェブアプリ `knowledge-library-web` |
 | Rails が信じる Firebase のプロジェクト | Cloud Run の環境変数 `FIREBASE_PROJECT_ID=knowledge-library-prod` |
@@ -1323,3 +1324,55 @@ gcloud run jobs execute migrate \
 - **`Rails.error.report` で試すときは、`handled: false` を付ける**:付けないと `handled: true`(処理済み)として扱われ、エラーの受け手は何も書かない。Error Reporting にも表示されない
 - **同じ例外が2件に数えられないかは、まだ確認していない**:Rails は、処理されなかった例外を、エラーの報告とは別に `FATAL` のログとしても書く(`ActionDispatch::DebugExceptions`)。このログのスタックトレースを Error Reporting が読むと、1回の例外が2件に数えられる。7.4 のジョブはリクエストを通らないので、この確認には使えない。本番のリクエストで初めて例外が起きたときに件数を見て、2件になっていたら、新しい Issue で対処する
 - **logger を通らない出力は JSON にならない**:Puma の起動の行(`* Listening on ...` など)は、logger を通らず STDOUT に直接書かれる。Cloud Logging では `textPayload` に入り、重大度は付かない。ジョブ `migrate` の表の変更の出力(`== CreateMembers: migrated` など)も、`puts` で直接書かれるので JSON にならない。この出力は、3.13 のとおり、ログに見えていない
+
+## 8. サンプルの記事(#56)
+
+記事の一覧のページ分けを本番で確かめるため、また、ポートフォリオを見る人が読む記事として、サンプルの記事 45件を本番の DB に入れる。記事の中身は `api/db/seeds.rb` にある。仕様は [docs/specs/056-paginate-articles.md](specs/056-paginate-articles.md)。
+
+新しいジョブは作らず、ジョブ `migrate` を、引数を差し替えて1回実行する(7.4 のエラーの確認と同じ方法)。引数の差し替えはその1回の実行だけに効き、ジョブの設定は変わらない。ジョブ `migrate` は自動デプロイで常に最新のイメージに替わるので、`db/seeds.rb` の最新の版で実行できる。
+
+この章には、手順と確かめ方を書く。#56 の実行の結果は、PR のコメントに残す。
+
+### 8.1 前提を確かめる
+
+#56 の PR のマージ後の自動デプロイが終わり、ジョブ `migrate` のイメージが、マージしたコミットの版になっていることを確かめる。
+
+```bash
+P=knowledge-library-prod
+R=asia-northeast1
+# タグ(イメージの名前の : の後ろ)が、main の最新のコミットの短い ID と同じになっていればよい
+gcloud run jobs describe migrate --region=$R --project=$P --format='value(spec.template.spec.template.spec.containers[0].image)'
+git log origin/main --oneline -1
+```
+
+### 8.2 seed を実行する
+
+オーナーがコンソールで行う。
+
+1. Cloud Run の「ジョブ」で、`migrate` を開く
+2. 「実行」の横にある、オーバーライド(上書き)を指定して実行するメニューを開く
+3. コンテナの引数を、`./bin/rails` と `db:seed` の2つに差し替えて、実行する
+4. 実行の一覧で、その実行が成功するまで待つ
+
+同じことを gcloud で行うコマンドは、次のとおり。
+
+```bash
+gcloud run jobs execute migrate --region=$R --project=$P --wait --args=./bin/rails,db:seed
+```
+
+### 8.3 確認する
+
+```bash
+# total_count が、もとの件数に 45 を足した数になっていればよい(#56 の時点では、もとの2件と合わせて 47件、total_pages は 3)
+curl -s "https://knowledge-library-prod.web.app/api/articles?page=1" | ruby -rjson -e 'puts JSON.parse(STDIN.read)["meta"]'
+# 実行の一覧。いちばん上の実行が成功していればよい
+gcloud run jobs executions list --job=migrate --region=$R --project=$P --limit=3
+```
+
+ブラウザで本番の一覧画面を開き、「1 / 3 ページ」と表示され、「次へ」で2ページ目に移れることを確かめる(仕様書の AC-29)。
+
+### 8.4 注意点
+
+- **2回実行しても、記事は増えない**:`db/seeds.rb` は、会員を `firebase_uid`、記事をタイトルで探し、なければ作る。誤って2回実行しても、重複しない。すでにある記事の中身は書き換えない
+- **Cloud SQL を作り直したときは、8.2 をもう一度実行する**:表を作るジョブ(`db:migrate`)の後に実行すれば、同じ記事が戻る。投稿日時は、実行した日を基準に、1日ずつずらして作られる
+- **サンプルの記事は、画面から編集・削除できない**:会員 `sample-member` の `firebase_uid` は Firebase が発行したものではないので、この会員としてログインすることはできない

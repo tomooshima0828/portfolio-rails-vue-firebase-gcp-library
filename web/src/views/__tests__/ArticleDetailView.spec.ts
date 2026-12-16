@@ -93,6 +93,22 @@ describe('ArticleDetailView', () => {
     expect(backLink?.text()).toBe('一覧に戻る')
   })
 
+  it('記事のタグを、そのタグで絞り込んだ一覧へのリンクとして表示する', async () => {
+    vi.mocked(fetchArticle).mockResolvedValue({ ...article, tag_names: ['rails', 'vue'] })
+
+    const wrapper = await mountView('1')
+
+    const links = wrapper.findAllComponents(RouterLinkStub)
+    expect(links.find((link) => link.text() === 'rails')?.props('to')).toEqual({
+      path: '/',
+      query: { tag: 'rails' },
+    })
+    expect(links.find((link) => link.text() === 'vue')?.props('to')).toEqual({
+      path: '/',
+      query: { tag: 'vue' },
+    })
+  })
+
   it('記事がない場合、「記事が見つかりません」と表示する', async () => {
     vi.mocked(fetchArticle).mockResolvedValue(null)
 

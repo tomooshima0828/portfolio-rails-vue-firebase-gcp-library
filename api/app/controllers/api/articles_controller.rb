@@ -13,22 +13,24 @@ module Api
     # 一覧で返す、本文の抜粋の文字数
     EXCERPT_LENGTH = 100
 
-    # 記事を新しい順に並べ、page で指定したページの記事と、ページの情報を返す
+    # 記事を新しい順に並べ、page で指定したページの記事と、ページの情報を返す。tag を指定したときは、そのタグの記事だけにする
     def index
       page = page_param
-      total_count = Article.count
+      articles = filtered_articles
+      total_count = articles.count
       total_pages = total_count.ceildiv(PER_PAGE) # ceildiv は、割り算をして、余りがあれば切り上げるメソッド
       # 最後のページより後なら、記事を探す SQL は実行しない。
       # 非常に大きい page では、OFFSET が DB の整数(bigint)の上限を超えてエラーになるため
-      articles =
+      # includes は、記事ごとにタグを読む SQL を実行せず、ページの記事のタグをまとめて読む(N+1 を防ぐ)
+      page_articles =
         if page <= total_pages
-          Article.order(created_at: :desc, id: :desc).limit(PER_PAGE).offset((page - 1) * PER_PAGE)
+          articles.includes(:tags).order(created_at: :desc, id: :desc).limit(PER_PAGE).offset((page - 1) * PER_PAGE)
         else
           []
         end
 
       render json: {
-        articles: articles.map { |article| article_summary_json(article) },
+        articles: page_articles.map { |article| article_summary_json(article) },
         meta: { page:, per_page: PER_PAGE, total_count:, total_pages: }
       }
     end
@@ -66,17 +68,29 @@ module Api
     private
 
     def article_params
-      params.expect(article: [ :title, :body ])
+      params.expect(article: [ :title, :body, tag_names: [] ])
+    end
+
+    # tag を指定したときは、そのタグが付いた記事だけに絞る。
+    # タグがなければ、記事を探す SQL を実行せずに、空の一覧にする
+    def filtered_articles
+      name = params[:tag]
+      return Article.all if name.blank?
+
+      tag = Tag.find_by(name:)
+      return Article.none unless tag
+
+      Article.joins(:article_tags).where(article_tags: { tag_id: tag.id })
     end
 
     # API の外に出す項目。articles にカラムが増えても、ここに足さない限り外に出ない
     def article_json(article)
-      article.as_json(only: %i[id title body member_id created_at updated_at])
+      article.as_json(only: %i[id title body member_id created_at updated_at]).merge("tag_names" => article.tag_names)
     end
 
     # 一覧で外に出す項目。本文の全体(body)の代わりに、抜粋(excerpt)を出す
     def article_summary_json(article)
-      article.as_json(only: %i[id title member_id created_at updated_at]).merge("excerpt" => excerpt(article.body))
+      article.as_json(only: %i[id title member_id created_at updated_at]).merge("excerpt" => excerpt(article.body), "tag_names" => article.tag_names)
     end
 
     # 本文が EXCERPT_LENGTH 文字を超えるときだけ、先頭を切り出し、続きがあることを「…」で示す

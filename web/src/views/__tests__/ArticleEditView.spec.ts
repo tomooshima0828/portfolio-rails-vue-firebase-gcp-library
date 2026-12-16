@@ -26,6 +26,9 @@ const article: Article = {
   tag_names: [],
 }
 
+// タグが2つ付いた記事
+const taggedArticle: Article = { ...article, tag_names: ['rails', 'vue'] }
+
 // GET /api/me が返す会員。me は記事を書いた会員、otherMe は他人
 const me = { id: 1, firebase_uid: 'uid-1' }
 const otherMe = { id: 2, firebase_uid: 'uid-2' }
@@ -38,10 +41,16 @@ async function mountView(id = '1') {
   return wrapper
 }
 
-// タイトルと本文を入れて、フォームを送る
-async function submit(wrapper: VueWrapper, title = '新しいタイトル', body = '新しい本文') {
+// タイトルと本文を入れて、フォームを送る。tags を渡したときは、タグの欄も書き換える
+async function submit(
+  wrapper: VueWrapper,
+  title = '新しいタイトル',
+  body = '新しい本文',
+  tags?: string,
+) {
   await wrapper.find('input[name="title"]').setValue(title)
   await wrapper.find('textarea[name="body"]').setValue(body)
+  if (tags !== undefined) await wrapper.find('input[name="tags"]').setValue(tags)
   await wrapper.find('form').trigger('submit')
   // updateArticle の結果を待つ
   await flushPromises()
@@ -63,6 +72,14 @@ describe('ArticleEditView', () => {
       expect(fetchMe).toHaveBeenCalled()
       expect((wrapper.find('input[name="title"]').element as HTMLInputElement).value).toBe('今のタイトル')
       expect((wrapper.find('textarea[name="body"]').element as HTMLTextAreaElement).value).toBe('今の本文')
+    })
+
+    it('記事の今のタグを、「, 」でつないでタグの欄に入れる', async () => {
+      vi.mocked(fetchArticle).mockResolvedValue(taggedArticle)
+
+      const wrapper = await mountView()
+
+      expect((wrapper.find('input[name="tags"]').element as HTMLInputElement).value).toBe('rails, vue')
     })
 
     it('タイトルと本文は空では送れず、タイトルは100文字までしか入らない(投稿画面と同じ)', async () => {
@@ -117,8 +134,39 @@ describe('ArticleEditView', () => {
 
       await submit(wrapper, '新しいタイトル', '新しい本文')
 
-      expect(updateArticle).toHaveBeenCalledWith('1', { title: '新しいタイトル', body: '新しい本文' })
+      expect(updateArticle).toHaveBeenCalledWith('1', {
+        title: '新しいタイトル',
+        body: '新しい本文',
+        tag_names: [],
+      })
       expect(push).toHaveBeenCalledWith('/articles/1')
+    })
+
+    it('タグの欄を書き換えた場合、欄の入力を区切ったタグの名前を送る', async () => {
+      vi.mocked(fetchArticle).mockResolvedValue(taggedArticle)
+      const wrapper = await mountView()
+
+      await submit(wrapper, '新しいタイトル', '新しい本文', 'peach, vue')
+
+      expect(updateArticle).toHaveBeenCalledWith('1', {
+        title: '新しいタイトル',
+        body: '新しい本文',
+        tag_names: ['peach', 'vue'],
+      })
+    })
+
+    // タイトルを直しただけで、タグが外れてしまう誤りを防ぐ
+    it('タグの欄を書き換えずに保存した場合、今のタグをそのまま送る', async () => {
+      vi.mocked(fetchArticle).mockResolvedValue(taggedArticle)
+      const wrapper = await mountView()
+
+      await submit(wrapper, '新しいタイトル', '新しい本文')
+
+      expect(updateArticle).toHaveBeenCalledWith('1', {
+        title: '新しいタイトル',
+        body: '新しい本文',
+        tag_names: ['rails', 'vue'],
+      })
     })
 
     it('送ってから応答が返るまで、保存のボタンを押せない(投稿画面と同じ)', async () => {
@@ -145,6 +193,18 @@ describe('ArticleEditView', () => {
       expect(wrapper.text()).toContain("タイトル:can't be blank")
       expect(wrapper.text()).toContain("本文:can't be blank")
       expect(push).not.toHaveBeenCalled()
+    })
+
+    it('タグのエラーで 422 が返った場合、「タグ:」で始まるエラーを表示する', async () => {
+      vi.mocked(updateArticle).mockResolvedValue({
+        ok: false,
+        errors: { tag_names: ['must be 5 or fewer'] },
+      })
+      const wrapper = await mountView()
+
+      await submit(wrapper)
+
+      expect(wrapper.text()).toContain('タグ:must be 5 or fewer')
     })
 
     it('422 以外で保存できなかった場合、「保存できませんでした」と表示し、編集画面に留まる', async () => {

@@ -19,6 +19,7 @@ const article = {
   member_id: 1,
   created_at: '2026-11-07T10:00:00.000Z',
   updated_at: '2026-11-07T10:00:00.000Z',
+  tag_names: [],
 }
 
 // タイトルと本文を入れて、フォームを送る

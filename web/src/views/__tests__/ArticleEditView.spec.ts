@@ -23,6 +23,7 @@ const article: Article = {
   member_id: 1,
   created_at: '2026-11-07T10:00:00.000Z',
   updated_at: '2026-11-07T10:00:00.000Z',
+  tag_names: [],
 }
 
 // GET /api/me が返す会員。me は記事を書いた会員、otherMe は他人

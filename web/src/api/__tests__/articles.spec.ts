@@ -19,6 +19,7 @@ const article = {
   member_id: 1,
   created_at: '2026-11-07T10:00:00.000Z',
   updated_at: '2026-11-07T10:00:00.000Z',
+  tag_names: ['rails', 'vue'],
 }
 
 // 一覧の API が返す記事。本文(body)の代わりに、抜粋(excerpt)を持つ
@@ -29,6 +30,7 @@ const articleSummary = {
   member_id: 1,
   created_at: '2026-11-07T10:00:00.000Z',
   updated_at: '2026-11-07T10:00:00.000Z',
+  tag_names: ['rails', 'vue'],
 }
 
 // 一覧の API が、記事と一緒に返すページの情報
@@ -64,6 +66,25 @@ describe('fetchArticles', () => {
     expect(sent().init.method ?? 'GET').toBe('GET')
   })
 
+  it('タグを指定した場合、GET /api/articles?page=N&tag=名前 で取る', async () => {
+    respond({ articles: [articleSummary], meta }, 200)
+
+    await fetchArticles(2, 'rails')
+
+    expect(sent().path).toBe('/api/articles?page=2&tag=rails')
+  })
+
+  // 変換しないと、& でクエリが2つの項目に分かれ、# から後ろはサーバーに届かない
+  it('タグに日本語や & や # が入っていても、クエリの1つの値として送る', async () => {
+    respond({ articles: [articleSummary], meta }, 200)
+
+    await fetchArticles(2, 'a&b #テスト')
+
+    const query = new URLSearchParams(sent().path.split('?')[1])
+    expect([...query.keys()]).toEqual(['page', 'tag'])
+    expect(query.get('tag')).toBe('a&b #テスト')
+  })
+
   it('失敗した場合、エラーを投げる', async () => {
     respond({}, 500)
 
@@ -76,16 +97,16 @@ describe('createArticle', () => {
     vi.clearAllMocks()
   })
 
-  it('タイトルと本文を JSON にして、POST /api/articles に送る', async () => {
+  it('タイトルと本文とタグの名前を JSON にして、POST /api/articles に送る', async () => {
     respond(article, 201)
 
-    await createArticle({ title: 'タイトル', body: '本文' })
+    await createArticle({ title: 'タイトル', body: '本文', tag_names: ['rails', 'vue'] })
 
     expect(sent().path).toBe('/api/articles')
     expect(sent().init.method).toBe('POST')
     expect(sent().headers.get('Content-Type')).toBe('application/json')
     expect(JSON.parse(sent().init.body as string)).toEqual({
-      article: { title: 'タイトル', body: '本文' },
+      article: { title: 'タイトル', body: '本文', tag_names: ['rails', 'vue'] },
     })
   })
 
@@ -152,16 +173,16 @@ describe('updateArticle', () => {
     vi.clearAllMocks()
   })
 
-  it('タイトルと本文を JSON にして、PATCH /api/articles/:id に送る', async () => {
+  it('タイトルと本文とタグの名前を JSON にして、PATCH /api/articles/:id に送る', async () => {
     respond(article, 200)
 
-    await updateArticle('1', { title: 'タイトル', body: '本文' })
+    await updateArticle('1', { title: 'タイトル', body: '本文', tag_names: ['rails', 'vue'] })
 
     expect(sent().path).toBe('/api/articles/1')
     expect(sent().init.method).toBe('PATCH')
     expect(sent().headers.get('Content-Type')).toBe('application/json')
     expect(JSON.parse(sent().init.body as string)).toEqual({
-      article: { title: 'タイトル', body: '本文' },
+      article: { title: 'タイトル', body: '本文', tag_names: ['rails', 'vue'] },
     })
   })
 

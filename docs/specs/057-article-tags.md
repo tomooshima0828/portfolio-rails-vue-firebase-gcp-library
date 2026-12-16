@@ -124,26 +124,26 @@ API(`/api/articles`)
 6. `api/app/models/article_tag.rb`:記事とタグをつなぐモデル
 7. `api/spec/models/article_spec.rb`:`Article` のタグのテスト(AC-3〜AC-10)
 8. `api/app/models/article.rb`:タグとの関連、`tag_names` の読み書き、タグの件数と文字数のバリデーション
-9. `api/spec/requests/api/articles_spec.rb`:タグの request spec(AC-11〜AC-19)
-10. `api/app/controllers/api/articles_controller.rb`:`tag_names` の受け取りと返却、`tag` での絞り込み
-11. `web/src/utils/__tests__/tags.spec.ts`:タグの入力を分ける関数のテスト(AC-20、AC-21)
-12. `web/src/utils/tags.ts`:タグの入力を分ける関数 `parseTagNames`
-13. `web/src/api/__tests__/articles.spec.ts`:記事の API を呼ぶ関数のテスト(AC-22〜AC-24)
-14. `web/src/api/articles.ts`:型に `tag_names` を足し、`fetchArticles` にタグを渡せるようにする
-15. `web/src/views/__tests__/ArticleNewView.spec.ts`:投稿画面のテスト(AC-25、AC-28)
-16. `web/src/views/ArticleNewView.vue`:タグの欄
-17. `web/src/views/__tests__/ArticleEditView.spec.ts`:編集画面のテスト(AC-26〜AC-28)
-18. `web/src/views/ArticleEditView.vue`:タグの欄
-19. `web/src/views/__tests__/ArticleListView.spec.ts`:一覧画面のテスト(AC-29〜AC-34)
-20. `web/src/views/ArticleListView.vue`:タグの表示と絞り込み
-21. `web/src/views/__tests__/ArticleDetailView.spec.ts`:詳細画面のテスト(AC-35)
-22. `web/src/views/ArticleDetailView.vue`:タグの表示
-23. `web/src/router/__tests__/index.spec.ts`:一覧画面に渡すタグのテスト(AC-36、AC-37)
-24. `web/src/router/index.ts`:URL の `tag` を一覧画面に渡す
-25. `api/spec/seeds_spec.rb`:サンプルの記事のタグのテスト(AC-38〜AC-40)
-26. `api/db/seeds.rb`:サンプルの記事にタグを付ける
-27. `docs/architecture.md`:機能一覧、画面、API、データの表にタグを足す
-28. `docs/notes/erd.md`:`tags` と `article_tags` の状態を「作った」にする
+9. `docs/notes/erd.md`:`tags` と `article_tags` の状態を「作った」にし、カラムを描き足す(マイグレーションの次に直す決まりにしたため、ここに置く)
+10. `api/spec/requests/api/articles_spec.rb`:タグの request spec(AC-11〜AC-19)
+11. `api/app/controllers/api/articles_controller.rb`:`tag_names` の受け取りと返却、`tag` での絞り込み
+12. `web/src/utils/__tests__/tags.spec.ts`:タグの入力を分ける関数のテスト(AC-20、AC-21)
+13. `web/src/utils/tags.ts`:タグの入力を分ける関数 `parseTagNames`
+14. `web/src/api/__tests__/articles.spec.ts`:記事の API を呼ぶ関数のテスト(AC-22〜AC-24)
+15. `web/src/api/articles.ts`:型に `tag_names` を足し、`fetchArticles` にタグを渡せるようにする
+16. `web/src/views/__tests__/ArticleNewView.spec.ts`:投稿画面のテスト(AC-25、AC-28)
+17. `web/src/views/ArticleNewView.vue`:タグの欄
+18. `web/src/views/__tests__/ArticleEditView.spec.ts`:編集画面のテスト(AC-26〜AC-28)
+19. `web/src/views/ArticleEditView.vue`:タグの欄
+20. `web/src/views/__tests__/ArticleListView.spec.ts`:一覧画面のテスト(AC-29〜AC-34)
+21. `web/src/views/ArticleListView.vue`:タグの表示と絞り込み
+22. `web/src/views/__tests__/ArticleDetailView.spec.ts`:詳細画面のテスト(AC-35)
+23. `web/src/views/ArticleDetailView.vue`:タグの表示
+24. `web/src/router/__tests__/index.spec.ts`:一覧画面に渡すタグのテスト(AC-36、AC-37)
+25. `web/src/router/index.ts`:URL の `tag` を一覧画面に渡す
+26. `api/spec/seeds_spec.rb`:サンプルの記事のタグのテスト(AC-38〜AC-40)
+27. `api/db/seeds.rb`:サンプルの記事にタグを付ける
+28. `docs/architecture.md`:機能一覧、画面、API、データの表にタグを足す
 
 ### 入出力
 

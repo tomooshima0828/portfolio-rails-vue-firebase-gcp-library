@@ -81,6 +81,7 @@ docker compose down         # 停止する。DB のデータは残る
 | Brakeman | `docker compose exec api bin/brakeman --no-pager` | `docker compose run --rm --no-deps api bin/brakeman --no-pager` |
 | bundler-audit | `docker compose exec api bin/bundler-audit` | `docker compose run --rm --no-deps api bin/bundler-audit` |
 | マイグレーション | `docker compose exec api bin/rails db:migrate` | `docker compose run --rm api bin/rails db:migrate` |
+| サンプルの記事を入れる(何度実行しても増えない。記事のタグは毎回 seed のとおりにそろえる) | `docker compose exec api bin/rails db:seed` | `docker compose run --rm api bin/rails db:seed` |
 | Rails コンソール | `docker compose exec api bin/rails console` | `docker compose run --rm api bin/rails console` |
 | テスト(Vue) | `docker compose exec web npm run test:unit -- --run` | `docker compose run --rm web npm run test:unit -- --run` |
 | 型チェック(vue-tsc) | `docker compose exec web npm run type-check` | `docker compose run --rm web npm run type-check` |

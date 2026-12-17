@@ -15,7 +15,11 @@ const router = createRouter({
       // URL の ?page= を数にして、画面の props の page として渡す。数にできなければ 1 にする。
       // route は、Vue Router が URL を読んで自動で作り、この関数を呼ぶときに渡す(?page=2 なら route.query.page は "2")。
       // 2.5 や -1 などが正しいページかの判断は、API が行う(画面は API が返したページ番号を表示に使う)
-      props: (route) => ({ page: Number(route.query.page) || 1 }),
+      props: (route) => ({
+        page: Number(route.query.page) || 1,
+        // ?tag= の値を渡す。ないとき、空のとき、?tag=a&tag=b のように複数あるときは null(絞り込まない)
+        tag: typeof route.query.tag === 'string' && route.query.tag !== '' ? route.query.tag : null,
+      }),
     },
     // ログインが必要な画面には requiresAuth を付ける。下のガードがこれを見る
     { path: '/articles/new', component: ArticleNewView, meta: { requiresAuth: true } },

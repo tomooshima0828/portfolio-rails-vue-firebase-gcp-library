@@ -34,6 +34,7 @@ const article: Article = {
   member_id: 1,
   created_at: '2026-11-07T10:00:00.000Z',
   updated_at: '2026-11-07T10:00:00.000Z',
+  tag_names: [],
 }
 
 // ログインしている会員。Firebase の SDK が渡すもの(uid)と、GET /api/me が返すもの(id)
@@ -90,6 +91,22 @@ describe('ArticleDetailView', () => {
     expect(wrapper.text()).toContain('2026/11/7 19:00:00')
     const backLink = wrapper.findAllComponents(RouterLinkStub).find((link) => link.props('to') === '/')
     expect(backLink?.text()).toBe('一覧に戻る')
+  })
+
+  it('記事のタグを、そのタグで絞り込んだ一覧へのリンクとして表示する', async () => {
+    vi.mocked(fetchArticle).mockResolvedValue({ ...article, tag_names: ['rails', 'vue'] })
+
+    const wrapper = await mountView('1')
+
+    const links = wrapper.findAllComponents(RouterLinkStub)
+    expect(links.find((link) => link.text() === 'rails')?.props('to')).toEqual({
+      path: '/',
+      query: { tag: 'rails' },
+    })
+    expect(links.find((link) => link.text() === 'vue')?.props('to')).toEqual({
+      path: '/',
+      query: { tag: 'vue' },
+    })
   })
 
   it('記事がない場合、「記事が見つかりません」と表示する', async () => {

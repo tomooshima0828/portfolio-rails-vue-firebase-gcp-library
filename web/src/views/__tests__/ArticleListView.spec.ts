@@ -29,6 +29,7 @@ const articles: ArticleSummary[] = [
     member_id: 1,
     created_at: '2026-11-07T10:00:00.000Z',
     updated_at: '2026-11-07T10:00:00.000Z',
+    tag_names: [],
   },
   {
     id: 1,
@@ -37,6 +38,7 @@ const articles: ArticleSummary[] = [
     member_id: 1,
     created_at: '2026-11-06T10:00:00.000Z',
     updated_at: '2026-11-06T10:00:00.000Z',
+    tag_names: [],
   },
 ]
 
@@ -56,11 +58,11 @@ async function notifyAuthState(user: User | null) {
   await flushPromises()
 }
 
-// ページ番号は、本物の画面では router が URL の ?page= から渡す。ここでは props で直接渡す。
+// ページ番号とタグは、本物の画面では router が URL の ?page= と ?tag= から渡す。ここでは props で直接渡す。
 // RouterLink は、本物の router なしで描けるように、行き先(to)だけを持つ偽物にする
-async function mountView(page = 1) {
+async function mountView(page = 1, tag: string | null = null) {
   const wrapper = mount(ArticleListView, {
-    props: { page },
+    props: { page, tag },
     global: { plugins: [createPinia()], stubs: { RouterLink: RouterLinkStub } },
   })
   // fetchArticles の結果を待つ
@@ -115,7 +117,7 @@ describe('ArticleListView', () => {
 
     await mountView(2)
 
-    expect(fetchArticles).toHaveBeenCalledWith(2)
+    expect(fetchArticles).toHaveBeenCalledWith(2, null)
   })
 
   it('今のページと全ページ数を表示する', async () => {
@@ -131,7 +133,7 @@ describe('ArticleListView', () => {
 
     const wrapper = await mountView(2)
 
-    expect(linkByText(wrapper, '前へ')?.props('to')).toBe('/?page=1')
+    expect(linkByText(wrapper, '前へ')?.props('to')).toEqual({ path: '/', query: { page: 1 } })
   })
 
   it('1ページ目では、「前へ」のリンクを表示しない', async () => {
@@ -147,7 +149,7 @@ describe('ArticleListView', () => {
 
     const wrapper = await mountView(2)
 
-    expect(linkByText(wrapper, '次へ')?.props('to')).toBe('/?page=3')
+    expect(linkByText(wrapper, '次へ')?.props('to')).toEqual({ path: '/', query: { page: 3 } })
   })
 
   it('最後のページでは、「次へ」のリンクを表示しない', async () => {
@@ -168,7 +170,7 @@ describe('ArticleListView', () => {
     await wrapper.setProps({ page: 3 })
     await flushPromises()
 
-    expect(fetchArticles).toHaveBeenLastCalledWith(3)
+    expect(fetchArticles).toHaveBeenLastCalledWith(3, null)
     const items = wrapper.findAll('article')
     expect(items).toHaveLength(1)
     expect(items[0]!.text()).toContain('3ページ目の記事')
@@ -192,8 +194,94 @@ describe('ArticleListView', () => {
     const wrapper = await mountView(5)
 
     expect(wrapper.text()).toContain('このページには記事がありません')
-    expect(linkByText(wrapper, '1ページ目へ')?.props('to')).toBe('/')
+    expect(linkByText(wrapper, '1ページ目へ')?.props('to')).toEqual({ path: '/', query: {} })
     expect(wrapper.find('nav').exists()).toBe(false)
+  })
+
+  describe('タグ', () => {
+    it('記事ごとに、タグを、そのタグで絞り込んだ一覧へのリンクとして表示する', async () => {
+      respond([{ ...articles[0]!, tag_names: ['rails', 'vue'] }])
+
+      const wrapper = await mountView()
+
+      const item = wrapper.find('article')
+      expect(linkByText(wrapper, 'rails')?.props('to')).toEqual({ path: '/', query: { tag: 'rails' } })
+      expect(linkByText(wrapper, 'vue')?.props('to')).toEqual({ path: '/', query: { tag: 'vue' } })
+      expect(item.text()).toContain('rails')
+      expect(item.text()).toContain('vue')
+    })
+
+    it('受け取ったタグで、記事の一覧を取る', async () => {
+      await mountView(1, 'rails')
+
+      expect(fetchArticles).toHaveBeenCalledWith(1, 'rails')
+    })
+
+    it('絞り込んでいるとき、絞り込んでいるタグと、「絞り込みを外す」のリンクを表示する', async () => {
+      const wrapper = await mountView(1, 'rails')
+
+      expect(wrapper.text()).toContain('タグ:rails')
+      expect(linkByText(wrapper, '絞り込みを外す')?.props('to')).toBe('/')
+    })
+
+    it('絞り込んでいないとき、「絞り込みを外す」のリンクを表示しない', async () => {
+      const wrapper = await mountView()
+
+      expect(wrapper.text()).not.toContain('タグ:')
+      expect(linkByText(wrapper, '絞り込みを外す')).toBeUndefined()
+    })
+
+    it('絞り込んでいるとき、「前へ」「次へ」は、タグを保ったまま前後のページに移る', async () => {
+      respond(articles, { page: 2, total_pages: 3 })
+
+      const wrapper = await mountView(2, 'rails')
+
+      expect(linkByText(wrapper, '前へ')?.props('to')).toEqual({
+        path: '/',
+        query: { tag: 'rails', page: 1 },
+      })
+      expect(linkByText(wrapper, '次へ')?.props('to')).toEqual({
+        path: '/',
+        query: { tag: 'rails', page: 3 },
+      })
+    })
+
+    // タグを押して / から /?tag=vue に移るとき、router は画面を作り直さず、props の tag だけを変える。setProps でそれを再現する
+    it('表示中に絞り込むタグが変わったとき、そのタグの記事を取り直して表示する', async () => {
+      const wrapper = await mountView(1, 'rails')
+      const vueArticles = [{ ...articles[1]!, id: 3, title: 'vue の記事' }]
+      respond(vueArticles)
+
+      await wrapper.setProps({ tag: 'vue' })
+      await flushPromises()
+
+      expect(fetchArticles).toHaveBeenLastCalledWith(1, 'vue')
+      const items = wrapper.findAll('article')
+      expect(items).toHaveLength(1)
+      expect(items[0]!.text()).toContain('vue の記事')
+      expect(wrapper.text()).toContain('タグ:vue')
+    })
+
+    it('絞り込んでいて、そのタグの記事が1件もない場合、「このタグの記事はありません」と表示する', async () => {
+      respond([], { total_count: 0, total_pages: 0 })
+
+      const wrapper = await mountView(1, 'rails')
+
+      expect(wrapper.text()).toContain('このタグの記事はありません')
+      expect(wrapper.text()).not.toContain('記事はまだありません')
+    })
+
+    it('絞り込んでいて、開いたページに記事がない場合、そのタグの1ページ目へのリンクを表示する', async () => {
+      respond([], { page: 5, total_count: 21, total_pages: 2 })
+
+      const wrapper = await mountView(5, 'rails')
+
+      expect(wrapper.text()).toContain('このページには記事がありません')
+      expect(linkByText(wrapper, '1ページ目へ')?.props('to')).toEqual({
+        path: '/',
+        query: { tag: 'rails' },
+      })
+    })
   })
 
   it('記事の一覧を取れなかった場合、エラーを表示する', async () => {

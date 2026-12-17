@@ -7,6 +7,8 @@ export type Article = {
   member_id: number
   created_at: string
   updated_at: string
+  // タグの名前。名前の順に並んでいる
+  tag_names: string[]
 }
 
 // 記事の一覧の API が返す記事の項目。本文(body)の代わりに、抜粋(excerpt)を持つ。
@@ -17,6 +19,8 @@ export type ArticleSummary = {
   member_id: number
   created_at: string
   updated_at: string
+  // タグの名前。名前の順に並んでいる
+  tag_names: string[]
 }
 
 // 記事の一覧の API が、記事と一緒に返すページの情報
@@ -35,12 +39,16 @@ export type SaveArticleResult =
   | { ok: true; article: Article }
   | { ok: false; errors: ArticleErrors }
 
-// 記事の一覧の、指定したページの記事(Rails が返した順。新しい順)と、ページの情報を返す
+// 記事の一覧の、指定したページの記事(Rails が返した順。新しい順)と、ページの情報を返す。
+// tag を指定したときは、そのタグが付いた記事だけを取る
 export async function fetchArticles(
   page: number,
+  tag: string | null = null,
 ): Promise<{ articles: ArticleSummary[]; meta: PageMeta }> {
-  // page は number 型で、数字以外は入らないので、encodeURIComponent はしない
-  const response = await apiFetch(`/api/articles?page=${page}`)
+  // タグは日本語や & を含むことがあるので、URLSearchParams で、クエリ文字列の1つの値に収まるように変換する
+  const query = new URLSearchParams({ page: String(page) })
+  if (tag) query.set('tag', tag)
+  const response = await apiFetch(`/api/articles?${query}`)
   if (!response.ok) {
     throw new Error(`記事の一覧を取得できませんでした(${response.status})`)
   }
@@ -58,10 +66,12 @@ export async function fetchArticle(id: string): Promise<Article | null> {
   return (await response.json()) as Article
 }
 
-// 記事を作る。422 は会員が直せる失敗なので戻り値で返し、それ以外の失敗はエラーを投げる
+// 記事を作る。422 は会員が直せる失敗なので戻り値で返し、それ以外の失敗はエラーを投げる。
+// tag_names を省略すると、Rails はタグを変えない(updateArticle も同じ)
 export async function createArticle(input: {
   title: string
   body: string
+  tag_names?: string[]
 }): Promise<SaveArticleResult> {
   const response = await apiFetch('/api/articles', {
     method: 'POST',
@@ -82,7 +92,7 @@ export async function createArticle(input: {
 // 記事を更新する。createArticle と同じく、422 は戻り値で返し、それ以外の失敗はエラーを投げる
 export async function updateArticle(
   id: string,
-  input: { title: string; body: string },
+  input: { title: string; body: string; tag_names?: string[] },
 ): Promise<SaveArticleResult> {
   // id は画面のパスから取る値なので、/ や ? が入っても ID の部分に収まるようにする
   const response = await apiFetch(`/api/articles/${encodeURIComponent(id)}`, {

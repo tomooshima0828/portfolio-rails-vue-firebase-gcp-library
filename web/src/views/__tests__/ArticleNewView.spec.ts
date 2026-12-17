@@ -19,12 +19,14 @@ const article = {
   member_id: 1,
   created_at: '2026-11-07T10:00:00.000Z',
   updated_at: '2026-11-07T10:00:00.000Z',
+  tag_names: [],
 }
 
-// タイトルと本文を入れて、フォームを送る
-async function submit(wrapper: VueWrapper, title = 'タイトル', body = '本文') {
+// タイトルと本文とタグの欄を入れて、フォームを送る
+async function submit(wrapper: VueWrapper, title = 'タイトル', body = '本文', tags = '') {
   await wrapper.find('input[name="title"]').setValue(title)
   await wrapper.find('textarea[name="body"]').setValue(body)
+  await wrapper.find('input[name="tags"]').setValue(tags)
   await wrapper.find('form').trigger('submit')
   // createArticle の結果を待つ
   await flushPromises()
@@ -50,8 +52,21 @@ describe('ArticleNewView', () => {
 
     await submit(wrapper, 'タイトル', '本文')
 
-    expect(createArticle).toHaveBeenCalledWith({ title: 'タイトル', body: '本文' })
+    expect(createArticle).toHaveBeenCalledWith({ title: 'タイトル', body: '本文', tag_names: [] })
     expect(push).toHaveBeenCalledWith('/')
+  })
+
+  // 小文字にそろえることは Rails が行うので、画面は入れたままの大文字で送る
+  it('タグの欄の入力を区切って、タグの名前として記事と一緒に送る', async () => {
+    const wrapper = mount(ArticleNewView)
+
+    await submit(wrapper, 'タイトル', '本文', 'Rails, vue、テスト')
+
+    expect(createArticle).toHaveBeenCalledWith({
+      title: 'タイトル',
+      body: '本文',
+      tag_names: ['Rails', 'vue', 'テスト'],
+    })
   })
 
   it('送ってから応答が返るまで、送るボタンを押せない', async () => {
@@ -78,6 +93,18 @@ describe('ArticleNewView', () => {
     expect(wrapper.text()).toContain("タイトル:can't be blank")
     expect(wrapper.text()).toContain("本文:can't be blank")
     expect(push).not.toHaveBeenCalled()
+  })
+
+  it('タグのエラーで 422 が返った場合、「タグ:」で始まるエラーを表示する', async () => {
+    vi.mocked(createArticle).mockResolvedValue({
+      ok: false,
+      errors: { tag_names: ['must be 5 or fewer'] },
+    })
+    const wrapper = mount(ArticleNewView)
+
+    await submit(wrapper)
+
+    expect(wrapper.text()).toContain('タグ:must be 5 or fewer')
   })
 
   it('記事を保存できなかった場合、エラーを表示し、投稿画面に留まる', async () => {

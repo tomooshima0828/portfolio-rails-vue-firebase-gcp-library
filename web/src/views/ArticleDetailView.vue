@@ -75,6 +75,12 @@ async function remove() {
     <article v-else-if="article">
       <h1>{{ article.title }}</h1>
       <time :datetime="article.created_at">{{ formatDate(article.created_at) }}</time>
+      <!-- タグを押すと、そのタグで絞り込んだ一覧に移る(一覧画面と同じ) -->
+      <ul v-if="article.tag_names.length > 0" class="tags">
+        <li v-for="name in article.tag_names" :key="name">
+          <RouterLink :to="{ path: '/', query: { tag: name } }">{{ name }}</RouterLink>
+        </li>
+      </ul>
       <p class="body">{{ article.body }}</p>
       <div v-if="isMine">
         <RouterLink :to="`/articles/${article.id}/edit`">編集</RouterLink>
@@ -90,5 +96,13 @@ async function remove() {
 /* 本文の改行を、改行のまま表示する。本文を HTML として埋め込む v-html は、XSS の危険があるので使わない */
 .body {
   white-space: pre-wrap;
+}
+
+/* 記事のタグを、行頭の点なしで横に並べる(一覧画面と同じ) */
+.tags {
+  display: flex;
+  gap: 0.5em;
+  padding: 0;
+  list-style: none;
 }
 </style>

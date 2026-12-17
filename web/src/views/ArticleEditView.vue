@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 
 import { fetchArticle, updateArticle, type Article, type ArticleErrors } from '@/api/articles'
 import { fetchMe } from '@/api/me'
+import { parseTagNames } from '@/utils/tags'
 
 // router が、URL の :id を props の id として渡す(router の props: true)
 const props = defineProps<{ id: string }>()
@@ -24,6 +25,8 @@ const isMine = computed(
 
 const title = shallowRef('')
 const body = shallowRef('')
+// タグの欄の文字列。送るときに、区切ってタグの名前の配列にする(投稿画面と同じ)
+const tags = shallowRef('')
 // 送ってから応答が返るまで true。ボタンを2回押して、同じ更新を2回送るのを防ぐ
 const submitting = shallowRef(false)
 // 422 のときに Rails が返した、項目ごとのエラー
@@ -32,7 +35,7 @@ const fieldErrors = shallowRef<ArticleErrors>({})
 const error = shallowRef<string | null>(null)
 
 // Rails の項目名を、画面の言葉にする(投稿画面と同じ)
-const fieldLabels: Record<string, string> = { title: 'タイトル', body: '本文' }
+const fieldLabels: Record<string, string> = { title: 'タイトル', body: '本文', tag_names: 'タグ' }
 
 // 項目ごとのエラーを、「タイトル:can't be blank」の形の文の並びにする(投稿画面と同じ)
 const fieldErrorMessages = computed(() =>
@@ -51,6 +54,8 @@ onMounted(async () => {
     if (fetchedArticle) {
       title.value = fetchedArticle.title
       body.value = fetchedArticle.body
+      // ['rails', 'vue'] を 'rails, vue' にする。そのまま保存すれば、parseTagNames で同じ配列に戻る
+      tags.value = fetchedArticle.tag_names.join(', ')
     }
   } catch {
     loadError.value = '記事を取得できませんでした'
@@ -62,7 +67,11 @@ async function submit() {
   fieldErrors.value = {}
   error.value = null
   try {
-    const result = await updateArticle(props.id, { title: title.value, body: body.value })
+    const result = await updateArticle(props.id, {
+      title: title.value,
+      body: body.value,
+      tag_names: parseTagNames(tags.value),
+    })
     if (result.ok) {
       await router.push(`/articles/${props.id}`)
       return
@@ -91,6 +100,11 @@ async function submit() {
         <label>
           本文
           <textarea v-model="body" name="body" required></textarea>
+        </label>
+        <!-- 5個まで、20文字までの確認は Rails が行い、422 のエラーとして表示する(投稿画面と同じ) -->
+        <label>
+          タグ(カンマ区切り)
+          <input v-model="tags" name="tags" placeholder="rails, vue" />
         </label>
         <button type="submit" :disabled="submitting">保存する</button>
       </form>

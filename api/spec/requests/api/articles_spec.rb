@@ -9,7 +9,8 @@ RSpec.describe "記事の API", type: :request do
       "body" => article.body,
       "member_id" => article.member_id,
       "created_at" => article.created_at.as_json,
-      "updated_at" => article.updated_at.as_json
+      "updated_at" => article.updated_at.as_json,
+      "tag_names" => article.tag_names
     }
   end
 
@@ -21,7 +22,8 @@ RSpec.describe "記事の API", type: :request do
       "excerpt" => excerpt,
       "member_id" => article.member_id,
       "created_at" => article.created_at.as_json,
-      "updated_at" => article.updated_at.as_json
+      "updated_at" => article.updated_at.as_json,
+      "tag_names" => article.tag_names
     }
   end
 
@@ -83,6 +85,43 @@ RSpec.describe "記事の API", type: :request do
       let(:params) { { article: { title: "タイトル", body: "" } } }
 
       it_behaves_like :validation_failure, "body"
+    end
+
+    context "タグの名前を送った場合" do
+      let(:params) { { article: { title: "タイトル", body: "本文", tag_names: [ "Rails", "vue" ] } } }
+
+      it "タグを付けて保存し、201 と、tag_names を含む記事を返す" do
+        post "/api/articles", params:, headers:, as: :json
+
+        article = Article.last
+        expect(article.tag_names).to eq([ "rails", "vue" ])
+        expect(response).to have_http_status(:created)
+        expect(response.parsed_body).to eq(article_json(article))
+      end
+    end
+
+    context "タグの名前が6個の場合" do
+      let(:params) { { article: { title: "タイトル", body: "本文", tag_names: %w[a b c d e f] } } }
+
+      it_behaves_like :validation_failure, "tag_names"
+
+      it "エラーの文は、5個までであることを示す" do
+        post "/api/articles", params:, headers:, as: :json
+
+        expect(response.parsed_body["errors"]["tag_names"]).to eq([ "must be 5 or fewer" ])
+      end
+    end
+
+    context "タグの名前に21文字のものがある場合" do
+      let(:params) { { article: { title: "タイトル", body: "本文", tag_names: [ "あ" * 21 ] } } }
+
+      it_behaves_like :validation_failure, "tag_names"
+
+      it "エラーの文は、20文字までであることを示す" do
+        post "/api/articles", params:, headers:, as: :json
+
+        expect(response.parsed_body["errors"]["tag_names"]).to eq([ "must each be 20 characters or fewer" ])
+      end
     end
 
     context "記事の項目が1つもない場合" do
@@ -248,6 +287,87 @@ RSpec.describe "記事の API", type: :request do
         )
       end
     end
+
+    context "タグの付いた記事がある場合" do
+      it "記事ごとに、tag_names を返す" do
+        article = Article.create!(member:, title: "タグあり", body: "本文", tag_names: [ "vue", "rails" ])
+
+        get "/api/articles"
+
+        expect(response.parsed_body["articles"]).to eq([ article_summary_json(article) ])
+        expect(response.parsed_body["articles"].first["tag_names"]).to eq([ "rails", "vue" ])
+      end
+    end
+
+    describe "タグでの絞り込み(tag)" do
+      let!(:rails_old) { Article.create!(member:, title: "rails 古い", body: "本文", created_at: 2.hours.ago, tag_names: [ "rails" ]) }
+      let!(:vue_only) { Article.create!(member:, title: "vue だけ", body: "本文", created_at: 90.minutes.ago, tag_names: [ "vue" ]) }
+      let!(:rails_new) { Article.create!(member:, title: "rails 新しい", body: "本文", created_at: 1.hour.ago, tag_names: [ "rails", "vue" ]) }
+
+      it "そのタグが付いた記事だけを、新しい順に返し、件数も絞った記事で数える" do
+        get "/api/articles", params: { tag: "rails" }
+
+        expect(response.parsed_body["articles"].pluck("id")).to eq([ rails_new.id, rails_old.id ])
+        expect(response.parsed_body["meta"]).to eq("page" => 1, "per_page" => 20, "total_count" => 2, "total_pages" => 1)
+      end
+
+      it "絞り込んだ記事の tag_names は、絞ったタグだけでなく、その記事のタグをすべて含む" do
+        get "/api/articles", params: { tag: "rails" }
+
+        expect(response.parsed_body["articles"].first["tag_names"]).to eq([ "rails", "vue" ])
+      end
+
+      it "tag の前後の空白を取り、小文字にそろえてから探す" do
+        get "/api/articles", params: { tag: " Rails " }
+
+        expect(response.parsed_body["articles"].pluck("id")).to eq([ rails_new.id, rails_old.id ])
+      end
+
+      it "tag が空の場合、絞り込まずに返す" do
+        get "/api/articles", params: { tag: "" }
+
+        expect(response.parsed_body["articles"].pluck("id")).to eq([ rails_new.id, vue_only.id, rails_old.id ])
+      end
+
+      shared_examples :no_tagged_articles do
+        it "200 と、空の articles と、件数が0のページの情報を返す" do
+          get "/api/articles", params: { tag: }
+
+          expect(response).to have_http_status(:ok)
+          expect(response.parsed_body).to eq(
+            "articles" => [],
+            "meta" => { "page" => 1, "per_page" => 20, "total_count" => 0, "total_pages" => 0 }
+          )
+        end
+      end
+
+      context "その名前のタグがない場合" do
+        let(:tag) { "peach" }
+
+        it_behaves_like :no_tagged_articles
+      end
+
+      # 記事から外されたタグの行は、tags に残る
+      context "タグはあるが、付いた記事がない場合" do
+        let(:tag) { "peach" }
+
+        before { Tag.create!(name: "peach") }
+
+        it_behaves_like :no_tagged_articles
+      end
+    end
+
+    context "タグの付いた記事が21件ある場合" do
+      it "タグで絞り込んだまま、ページに分けて返す" do
+        tagged = create_articles(21).each { |article| article.update!(tag_names: [ "rails" ]) }
+        Article.create!(member:, title: "タグなし", body: "本文")
+
+        get "/api/articles", params: { tag: "rails", page: 2 }
+
+        expect(response.parsed_body["articles"].pluck("id")).to eq([ tagged.last.id ])
+        expect(response.parsed_body["meta"]).to eq("page" => 2, "per_page" => 20, "total_count" => 21, "total_pages" => 2)
+      end
+    end
   end
 
   describe "GET /api/articles/:id" do
@@ -260,6 +380,16 @@ RSpec.describe "記事の API", type: :request do
 
         expect(response).to have_http_status(:ok)
         expect(response.parsed_body).to eq(article_json(article))
+      end
+    end
+
+    context "タグの付いた記事の場合" do
+      it "tag_names を含む記事を返す" do
+        article.update!(tag_names: [ "vue", "rails" ])
+
+        get "/api/articles/#{article.id}"
+
+        expect(response.parsed_body["tag_names"]).to eq([ "rails", "vue" ])
       end
     end
 
@@ -317,6 +447,54 @@ RSpec.describe "記事の API", type: :request do
         expect(article.reload).to have_attributes(title: "新しいタイトル", body: "新しい本文")
         expect(response).to have_http_status(:ok)
         expect(response.parsed_body).to eq(article_json(article))
+      end
+    end
+
+    describe "タグ(tag_names)" do
+      before { article.update!(tag_names: [ "rails", "vue" ]) }
+
+      context "タグの名前を送った場合" do
+        let(:params) { { article: { tag_names: [ "vue", "peach" ] } } }
+
+        it "タグを付け替え、200 と、tag_names を含む記事を返す" do
+          patch path, params:, headers:, as: :json
+
+          expect(article.reload.tag_names).to eq([ "peach", "vue" ])
+          expect(response).to have_http_status(:ok)
+          expect(response.parsed_body).to eq(article_json(article))
+        end
+      end
+
+      context "タイトルだけを送った場合" do
+        let(:params) { { article: { title: "新しいタイトル" } } }
+
+        it "タグを変えない" do
+          patch path, params:, headers:, as: :json
+
+          expect(article.reload.tag_names).to eq([ "rails", "vue" ])
+        end
+      end
+
+      context "空の配列を送った場合" do
+        let(:params) { { article: { tag_names: [] } } }
+
+        it "タグをすべて外す" do
+          patch path, params:, headers:, as: :json
+
+          expect(article.reload.tag_names).to eq([])
+        end
+      end
+
+      context "タグの名前が6個の場合" do
+        let(:params) { { article: { tag_names: %w[a b c d e f] } } }
+
+        it "422 と、tag_names のエラーを返し、タグを変えない" do
+          patch path, params:, headers:, as: :json
+
+          expect(response).to have_http_status(:unprocessable_content)
+          expect(response.parsed_body["errors"]).to eq("tag_names" => [ "must be 5 or fewer" ])
+          expect(article.reload.tag_names).to eq([ "rails", "vue" ])
+        end
       end
     end
 

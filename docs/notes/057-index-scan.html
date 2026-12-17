@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Seq Scan と Index Scan:インデックスで行を探す</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=JetBrains+Mono:wght@400&family=Zen+Kaku+Gothic+New:wght@700&display=swap">
+<style>
+/* Issue #57 の学習ノート(layered-tech-explanation スキルのひな形から作った)。
+   登場人物の色:1人に1色(a1〜a6)を割り当て、図と本文で同じ色を使う。名前と色の決まりは SKILL.md の「2. 登場人物」。
+   a2=Rails のコード(私たちが書く)、a3=Active Record、a4=tags テーブル、a5=PostgreSQL、a6=index_tags_on_name */
+:root {
+  --bg: #f3f5f8;
+  --surface: #ffffff;
+  --band: #eaedf3;
+  --ink: #1a2130;
+  --muted: #586275;
+  --line: #d8dde6;
+  --accent: #34459f;
+  --code-bg: #f0f2f7;
+  --a1: #1a2130;  --a1-soft: #eceff4;
+  --a2: #7b3fa6;  --a2-soft: #efe4f6;
+  --a3: #3f67a3;  --a3-soft: #e3eaf5;
+  --a4: #8a5a14;  --a4-soft: #f6ecd9;
+  --a5: #0f766e;  --a5-soft: #dcf1ee;
+  --a6: #b0303d;  --a6-soft: #f8e2e4;
+  --font-display: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --font-body: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11141b; --surface: #191e28; --band: #161a23; --ink: #e5e8ee; --muted: #9ba4b3; --line: #2b3240;
+    --accent: #8f9ef0; --code-bg: #141821;
+    --a1: #e5e8ee;  --a1-soft: #222834;
+    --a2: #c49bf0;  --a2-soft: #2b1f3a;
+    --a3: #8badde;  --a3-soft: #1a2538;
+    --a4: #e0b46a;  --a4-soft: #33281a;
+    --a5: #4fd1c5;  --a5-soft: #12302d;
+    --a6: #ef7480;  --a6-soft: #3a1b21;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11141b; --surface: #191e28; --band: #161a23; --ink: #e5e8ee; --muted: #9ba4b3; --line: #2b3240;
+  --accent: #8f9ef0; --code-bg: #141821;
+  --a1: #e5e8ee;  --a1-soft: #222834;
+  --a2: #c49bf0;  --a2-soft: #2b1f3a;
+  --a3: #8badde;  --a3-soft: #1a2538;
+  --a4: #e0b46a;  --a4-soft: #33281a;
+  --a5: #4fd1c5;  --a5-soft: #12302d;
+  --a6: #ef7480;  --a6-soft: #3a1b21;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.85;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 72px;
+}
+main { max-width: 800px; margin: 0 auto; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font-family: var(--font-mono); font-size: .88em; background: var(--code-bg); padding: .1em .35em; border-radius: 4px; }
+p { margin: 0 0 14px; }
+
+/* 冒頭 */
+header.top { padding-top: 56px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: .04em; margin: 0 0 12px; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(28px, 5vw, 40px); line-height: 1.3; margin: 0 0 20px; text-wrap: balance; }
+.lead { font-size: 17px; }
+.answer { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 20px 0 0; }
+.answer p { margin: 0; }
+.answer ul, .answer ol { margin: 6px 0 0; padding-left: 1.2em; display: grid; gap: 2px; }
+.answer + .answer { margin-top: 12px; }
+
+/* 見出しは、日本語の単語の途中で折り返さない。折り返してよい位置は <wbr> で示す。入りきらないときだけ、どこでも折り返す */
+h1, h2, h3 { word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 章 */
+section { padding-top: 52px; }
+h2 { font-family: var(--font-display); font-weight: 700; font-size: 24px; line-height: 1.4; margin: 0 0 16px; text-wrap: balance; display: flex; gap: 12px; align-items: baseline; }
+/* 章番号は、見出しとほぼ同じ大きさと同じ色にする(小さい灰色の番号は読みにくいと指摘があった) */
+h2 .num { font-family: var(--font-mono); font-size: 22px; font-weight: 700; }
+h3 { font-family: var(--font-display); font-weight: 700; font-size: 17px; margin: 26px 0 8px; line-height: 1.5; text-wrap: balance; }
+
+/* 本文の中の登場人物の名前(図と同じ色) */
+.t-a1 { color: var(--a1); font-weight: 700; }
+.t-a2 { color: var(--a2); font-weight: 700; }
+.t-a3 { color: var(--a3); font-weight: 700; }
+.t-a4 { color: var(--a4); font-weight: 700; }
+.t-a5 { color: var(--a5); font-weight: 700; }
+.t-a6 { color: var(--a6); font-weight: 700; }
+
+/* 登場人物のカード */
+.cast { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 18px 0 0; }
+.card { background: var(--surface); border: 1px solid var(--line); border-left-width: 4px; border-radius: 8px; padding: 12px 14px; min-width: 0; font-size: 14.5px; line-height: 1.75; }
+.card p { margin: 0; }
+.card .who { font-weight: 700; display: block; }
+.card .kind { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 4px; }
+.card.a1 { border-left-color: var(--a1); }
+.card.a2 { border-left-color: var(--a2); }
+.card.a3 { border-left-color: var(--a3); }
+.card.a4 { border-left-color: var(--a4); }
+.card.a5 { border-left-color: var(--a5); }
+.card.a6 { border-left-color: var(--a6); }
+
+/* 図 */
+figure { margin: 18px 0 8px; }
+.figbox { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto; }
+.figbox svg { display: block; width: 100%; height: auto; }
+.figbox svg.wide { min-width: 700px; }
+.figbox svg.mid { min-width: 620px; }
+figcaption { font-size: 13.5px; color: var(--muted); margin: 8px 2px 0; line-height: 1.7; }
+
+/* 図の中。色はすべて CSS 変数で指定する(SVG に色を直接書かない) */
+svg text { font-family: var(--font-body); fill: var(--ink); font-size: 13px; }
+svg .s { font-size: 11.5px; fill: var(--muted); }
+svg .a { font-size: 12px; }
+svg .m { font-family: var(--font-mono); font-size: 11.5px; fill: var(--muted); }
+svg .b { font-weight: 700; }
+/* コードの名前や値を、図の中に本文の色で書く(.m は薄い色)。.mb は長い名前を見出しの箱に収める太字 */
+svg .mi { font-family: var(--font-mono); font-size: 12px; }
+svg .mb { font-family: var(--font-mono); font-size: 11px; font-weight: 700; }
+svg .scene { font-weight: 700; font-size: 13px; }
+svg .lab-here { fill: var(--a2); font-weight: 700; font-size: 11.5px; }
+svg .bx-frame { fill: none; stroke: var(--muted); stroke-width: 1.2; stroke-dasharray: 6 4; }
+svg .bx-a1 { fill: var(--surface); stroke: var(--a1); stroke-width: 1.5; }
+svg .bx-a2 { fill: var(--a2-soft); stroke: var(--a2); stroke-width: 1.5; }
+svg .bx-a3 { fill: var(--a3-soft); stroke: var(--a3); stroke-width: 1.5; }
+svg .bx-a4 { fill: var(--a4-soft); stroke: var(--a4); stroke-width: 1.5; }
+svg .bx-a5 { fill: var(--a5-soft); stroke: var(--a5); stroke-width: 1.5; }
+svg .bx-a6 { fill: var(--a6-soft); stroke: var(--a6); stroke-width: 1.5; }
+svg .band { fill: var(--band); }
+svg .band-here { fill: var(--a2-soft); }
+svg .life { stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 4 4; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .ln-a1 { stroke: var(--a1); stroke-width: 1.6; fill: none; }
+svg .ln-a2 { stroke: var(--a2); stroke-width: 1.8; fill: none; }
+svg .ln-a3 { stroke: var(--a3); stroke-width: 1.8; fill: none; }
+svg .ln-a4 { stroke: var(--a4); stroke-width: 1.8; fill: none; }
+svg .ln-a5 { stroke: var(--a5); stroke-width: 1.8; fill: none; }
+svg .ln-a6 { stroke: var(--a6); stroke-width: 1.8; fill: none; }
+svg .dash { stroke-dasharray: 6 4; }
+svg .mk { fill: var(--muted); }
+svg .mk-a1 { fill: var(--a1); }
+svg .mk-a2 { fill: var(--a2); }
+svg .mk-a3 { fill: var(--a3); }
+svg .mk-a4 { fill: var(--a4); }
+svg .mk-a5 { fill: var(--a5); }
+svg .mk-a6 { fill: var(--a6); }
+
+/* 手順 */
+.scene-h { display: flex; gap: 10px; align-items: baseline; }
+.scene-h .tag { font-family: var(--font-mono); font-size: 12px; color: var(--muted); font-weight: 400; }
+ol.flow { margin: 0 0 6px; padding-left: 1.4em; display: grid; gap: 4px; }
+ol.flow li { padding-left: 4px; }
+
+/* 注記。.here は「今ここ」の注記 */
+.note { border-left: 3px solid var(--accent); background: var(--surface); padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 14.5px; line-height: 1.75; margin: 12px 0 16px; }
+.note p:last-child { margin-bottom: 0; }
+.note.here { border-left-color: var(--a2); }
+
+/* 表。tr.now は「今ここ」の行 */
+.tablewrap { overflow-x: auto; margin: 12px 0 16px; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; line-height: 1.6; }
+th, td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+th { font-family: var(--font-display); font-size: 13px; color: var(--muted); font-weight: 700; letter-spacing: .04em; }
+tr.now td { background: var(--a2-soft); }
+td.step { font-family: var(--font-mono); font-weight: 700; white-space: nowrap; }
+.story td:nth-child(2) { min-width: 15em; }
+
+/* 居場所のバッジ(中心のものが、その時点でどこにあるか) */
+.loc { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: 12.5px; font-weight: 700; line-height: 1.7; margin: 1px 2px 1px 0; white-space: nowrap; border: 1px solid currentColor; }
+.loc.a1 { color: var(--a1); background: var(--a1-soft); }
+.loc.a2 { color: var(--a2); background: var(--a2-soft); }
+.loc.a3 { color: var(--a3); background: var(--a3-soft); }
+.loc.a4 { color: var(--a4); background: var(--a4-soft); }
+.loc.a5 { color: var(--a5); background: var(--a5-soft); }
+.loc.a6 { color: var(--a6); background: var(--a6-soft); }
+.loc.none { color: var(--muted); background: transparent; border-style: dashed; }
+
+/* コード */
+pre { background: var(--code-bg); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-family: var(--font-mono); font-size: 13px; line-height: 1.7; margin: 12px 0 16px; }
+pre code { background: none; padding: 0; font-size: inherit; }
+pre .c { color: var(--accent); }
+/* コードの字体は合字(=> が矢印になる、など)を切る。VS Code の見た目と食い違わないように */
+code, pre { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+/* コードを読むノートの部品(references/html-note.md の 5.5)。使わなければ消してよい */
+.route { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; padding: 0; margin: 0 0 14px; }
+.route li { font-size: 12.5px; line-height: 1.7; padding: 1px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); background: var(--surface); white-space: nowrap; }
+.route li.on { border-color: var(--a2); color: var(--a2); background: var(--a2-soft); font-weight: 700; }
+.route li.on.rails { border-color: var(--a6); color: var(--a6); background: var(--a6-soft); }
+.io { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
+.io > div { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 14px; line-height: 1.7; min-width: 0; }
+.io .k { display: block; font-size: 12px; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
+.role { font-size: 15.5px; }
+.file { font-family: var(--font-mono); font-size: 12.5px; color: var(--muted); margin: 18px 0 -6px; }
+pre.code { padding: 12px 0; }
+pre.code code { display: inline-block; min-width: 100%; }
+pre.code .l { display: block; padding-right: 16px; }
+pre.code .n { display: inline-block; width: 3.4em; padding-right: 1em; text-align: right; color: var(--muted); user-select: none; }
+pre.code .l.hl { background: var(--a2-soft); }
+pre.code.rails .l.hl { background: var(--a6-soft); }
+table.lines td:first-child { font-family: var(--font-mono); font-weight: 700; white-space: nowrap; color: var(--a2); }
+table.lines.rails td:first-child { color: var(--a6); }
+table.lines td:last-child { font-size: 13px; color: var(--muted); min-width: 8.5em; }
+table.lines th, table.story th:first-child { white-space: nowrap; }
+table.routes td:first-child { white-space: nowrap; font-weight: 700; }
+.goto { margin: 18px 0 0; padding: 10px 14px; border: 1px dashed var(--a2); border-radius: 8px; font-size: 14.5px; line-height: 1.75; }
+.goto.rails { border-color: var(--a6); }
+.note.warn { border-left-color: var(--a6); }
+
+/* 確認用の問い */
+ol.check { padding-left: 1.4em; display: grid; gap: 8px; }
+ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
+
+@media (max-width: 640px) {
+  .cast, .io { grid-template-columns: minmax(0, 1fr); }
+  h2 { font-size: 21px; }
+  h2 .num { font-size: 19px; }
+}
+</style>
+</head>
+<body>
+
+
+<main>
+  <header class="top">
+    <p class="eyebrow">Issue #57 · 学習メモ</p>
+    <h1>Seq Scan と Index Scan:<wbr>インデックスで行を探す</h1>
+    <p class="lead">Issue #57 の項目2で、<code>tags</code> テーブルの <code>name</code> に一意のインデックスを作りました。このページでは、そのインデックスがあると、PostgreSQL が行を探す方法がどう変わるかを、実際に計測した数値で示します。</p>
+    <div class="note">
+      <p><strong>インデックス</strong>:テーブルとは別に、PostgreSQL が持つデータです。あるカラムの値を並べて持ち、それぞれの値に「その行がテーブルのどこにあるか」を添えています。</p>
+      <p><strong>Seq Scan / Index Scan</strong>:PostgreSQL が行を探す方法の名前です。Seq Scan(Sequential Scan)はテーブルを先頭から順に読む方法、Index Scan はインデックスで行の場所を調べてから読む方法です。</p>
+    </div>
+    <div class="answer">
+      <p><strong>要点</strong></p>
+      <ol>
+        <li>インデックスがないと、PostgreSQL はテーブルの全行を順に読んで <code>peach</code> を探します(Seq Scan)。</li>
+        <li>インデックスがあると、PostgreSQL は値を並べた B-tree を上から3段たどり、行の場所を知ってから1行だけ読みます(Index Scan)。</li>
+        <li>10万行で比べると、3.5 ms と 0.013 ms で、約270倍の差でした。一意の確認も、同じたどり方で行います。</li>
+      </ol>
+    </div>
+    <div class="answer">
+      <p>このページで分かること</p>
+      <ul>
+        <li>インデックスが必要になる理由(1章)</li>
+        <li>誰が登場するか(2章)</li>
+        <li><code>Tag.find_by(name: "peach")</code> を呼んでから、結果が返るまで(3章)</li>
+        <li>Seq Scan と Index Scan で、<code>peach</code> を探す道のりがどう違うか(4章)</li>
+        <li>EXPLAIN の表示の読み方(5章)と、Issue #57 のどこで使うか(6章)</li>
+      </ul>
+    </div>
+  </header>
+
+  <section id="why">
+    <h2><span class="num">1</span>出発点:インデックスが必要になる理由</h2>
+    <p>Issue #57 では、Rails が名前でタグを探す場面が2つあります。1つ目は、一覧の <code>/?tag=peach</code> で絞り込むときです。2つ目は、新しいタグを保存する前に、同じ名前のタグがないかを確認するときです。</p>
+    <p>テーブルの行は、入れた順に置かれ、名前の順には並んでいません。そのため、何も用意しなければ、PostgreSQL は全行を読まないと <code>peach</code> を見つけられません。タグが増えるほど、探すのに時間がかかります。</p>
+    <p>そこで、<code>name</code> の値を並べて持つインデックスを作ります。並んでいれば、PostgreSQL は全行を読まずに <code>peach</code> の位置を見つけられます。</p>
+  </section>
+
+  <section id="cast">
+    <h2><span class="num">2</span>登場人物</h2>
+    <p>登場人物は5人です。ローカルでは、Rails はコンテナ <code>api</code>、PostgreSQL はコンテナ <code>db</code> の中にいます。色は、このページの図と本文で共通です。</p>
+    <figure>
+      <div class="figbox">
+        <svg class="mid" viewBox="0 0 770 220" role="img" aria-label="配置図。コンテナ api の中に Rails のコードと Active Record、コンテナ db の中に PostgreSQL、index_tags_on_name、tags テーブルがある。Active Record が PostgreSQL に SQL を送り、PostgreSQL がインデックスをたどり、テーブルを読む">
+          <defs>
+            <marker id="f1-mk" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk"/></marker>
+          </defs>
+
+          <rect x="16" y="16" width="310" height="190" rx="12" class="bx-frame"/>
+          <text x="32" y="40" class="s">コンテナ api(Rails)</text>
+          <rect x="36" y="80" width="124" height="64" rx="8" class="bx-a2"/>
+          <text x="98" y="106" text-anchor="middle" class="b">Rails のコード</text>
+          <text x="98" y="128" text-anchor="middle" class="s">私たちが書く</text>
+          <rect x="188" y="80" width="124" height="64" rx="8" class="bx-a3"/>
+          <text x="250" y="106" text-anchor="middle" class="b">Active Record</text>
+          <text x="250" y="128" text-anchor="middle" class="s">SQL を作る</text>
+
+          <rect x="356" y="16" width="400" height="190" rx="12" class="bx-frame"/>
+          <text x="372" y="40" class="s">コンテナ db(PostgreSQL)</text>
+          <rect x="376" y="80" width="124" height="64" rx="8" class="bx-a5"/>
+          <text x="438" y="106" text-anchor="middle" class="b">PostgreSQL</text>
+          <text x="438" y="128" text-anchor="middle" class="s">探し方を選び、探す</text>
+          <rect x="584" y="46" width="156" height="56" rx="8" class="bx-a6"/>
+          <text x="662" y="70" text-anchor="middle" class="mb">index_tags_on_name</text>
+          <text x="662" y="90" text-anchor="middle" class="s">name を並べた B-tree</text>
+          <rect x="584" y="126" width="156" height="56" rx="8" class="bx-a4"/>
+          <text x="662" y="150" text-anchor="middle" class="b">tags テーブル</text>
+          <text x="662" y="170" text-anchor="middle" class="s">行が入っている</text>
+
+          <line x1="160" y1="112" x2="184" y2="112" class="ln" marker-end="url(#f1-mk)"/>
+          <text x="174" y="104" text-anchor="middle" class="s">呼ぶ</text>
+          <line x1="312" y1="112" x2="372" y2="112" class="ln" marker-end="url(#f1-mk)"/>
+          <text x="342" y="104" text-anchor="middle" class="s">SQL</text>
+          <line x1="500" y1="104" x2="580" y2="76" class="ln" marker-end="url(#f1-mk)"/>
+          <text x="532" y="80" text-anchor="middle" class="s">たどる</text>
+          <line x1="500" y1="120" x2="580" y2="152" class="ln" marker-end="url(#f1-mk)"/>
+          <text x="532" y="152" text-anchor="middle" class="s">読む</text>
+          <line x1="662" y1="102" x2="662" y2="126" class="ln dash"/>
+          <text x="670" y="118" class="s">行の場所を持つ</text>
+        </svg>
+      </div>
+      <figcaption>図1:<span class="t-a2">Rails のコード</span> は、<span class="t-a5">PostgreSQL</span> と直接やりとりせず、<span class="t-a3">Active Record</span> に任せます。<span class="t-a6">index_tags_on_name</span> と <span class="t-a4">tags テーブル</span> の間の点線は、動きではなく「インデックスが行の場所を持っている」というつながりです。本番では、Rails は Cloud Run、PostgreSQL は Cloud SQL で動きますが、探し方の仕組みは同じです。</figcaption>
+    </figure>
+
+    <div class="cast">
+      <div class="card a2"><p><span class="who t-a2">Rails のコード</span><span class="kind">コンテナ api · 私たちが書く</span>コントローラーやモデルのコードです。「名前が peach のタグを1件ほしい」と Active Record に依頼します。</p></div>
+      <div class="card a3"><p><span class="who t-a3">Active Record</span><span class="kind">コンテナ api · Rails に含まれる</span>Ruby のメソッドの呼び出しを SQL に変えて PostgreSQL に送り、返ってきた行を Ruby のオブジェクトに変えます。</p></div>
+      <div class="card a5"><p><span class="who t-a5">PostgreSQL</span><span class="kind">コンテナ db</span>SQL を受け取り、探し方(Seq Scan か Index Scan か)を見積もりで選び、その方法で行を探します。探し方を選ぶ部分を、プランナーと呼びます。</p></div>
+      <div class="card a6"><p><span class="who t-a6">index_tags_on_name</span><span class="kind">コンテナ db · 項目2のマイグレーションで作った</span><code>name</code> の値を辞書順に並べ、それぞれに行の場所を添えた B-tree です。PostgreSQL が自動で最新に保ちます。</p></div>
+      <div class="card a4"><p><span class="who t-a4">tags テーブル</span><span class="kind">コンテナ db · 項目2のマイグレーションで作った</span>タグの行が入っています。行は入れた順に置かれ、名前の順には並んでいません。</p></div>
+    </div>
+  </section>
+
+  <section id="flow">
+    <h2><span class="num">3</span>全体の流れ</h2>
+    <p>3つの場面に分けました。縦の点線が登場人物で、上から下へ時間が進みます。矢印の色は、矢印を出した側の色です。場面 2a と 2b は、どちらか一方だけが起きます。</p>
+    <figure>
+      <div class="figbox">
+        <svg class="wide" viewBox="0 0 770 540" role="img" aria-label="シーケンス図。場面1で Rails のコードが Active Record の find_by を呼び、Active Record が PostgreSQL に SQL を送る。場面2aでは PostgreSQL が tags テーブルの全行を読む。場面2bでは PostgreSQL がインデックスをたどって行の場所を得て、tags テーブルの1行だけを読む。場面3で PostgreSQL が行を返し、Active Record が Tag オブジェクトを返す">
+          <defs>
+            <marker id="f2-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a2"/></marker>
+            <marker id="f2-a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a3"/></marker>
+            <marker id="f2-a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a4"/></marker>
+            <marker id="f2-a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a5"/></marker>
+            <marker id="f2-a6" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a6"/></marker>
+          </defs>
+
+          <rect x="0" y="96" width="770" height="90" class="band"/>
+          <rect x="0" y="190" width="770" height="90" class="band"/>
+          <rect x="0" y="284" width="770" height="150" class="band-here"/>
+          <rect x="0" y="438" width="770" height="90" class="band"/>
+
+          <text x="12" y="120" class="scene">場面 1</text>
+          <text x="12" y="138" class="a">SQL を送る</text>
+          <text x="12" y="214" class="scene">場面 2a</text>
+          <text x="12" y="232" class="a">Seq Scan</text>
+          <text x="12" y="248" class="s">インデックスなし</text>
+          <text x="12" y="308" class="scene">場面 2b</text>
+          <text x="12" y="326" class="a">Index Scan</text>
+          <text x="12" y="342" class="s">インデックスあり</text>
+          <text x="12" y="360" class="lab-here">今ここ</text>
+          <text x="12" y="462" class="scene">場面 3</text>
+          <text x="12" y="480" class="a">結果を返す</text>
+
+          <path d="M118 38 V30 H372 V38" class="ln"/>
+          <text x="245" y="22" text-anchor="middle" class="s">コンテナ api</text>
+          <path d="M378 38 V30 H762 V38" class="ln"/>
+          <text x="570" y="22" text-anchor="middle" class="s">コンテナ db</text>
+
+          <line x1="180" y1="88" x2="180" y2="528" class="life"/>
+          <line x1="310" y1="88" x2="310" y2="528" class="life"/>
+          <line x1="440" y1="88" x2="440" y2="528" class="life"/>
+          <line x1="570" y1="88" x2="570" y2="528" class="life"/>
+          <line x1="700" y1="88" x2="700" y2="528" class="life"/>
+
+          <rect x="118" y="44" width="124" height="44" rx="7" class="bx-a2"/>
+          <text x="180" y="63" text-anchor="middle" class="b a">Rails のコード</text>
+          <text x="180" y="79" text-anchor="middle" class="s">私たちが書く</text>
+          <rect x="248" y="44" width="124" height="44" rx="7" class="bx-a3"/>
+          <text x="310" y="63" text-anchor="middle" class="b a">Active Record</text>
+          <text x="310" y="79" text-anchor="middle" class="s">SQL を作る</text>
+          <rect x="378" y="44" width="124" height="44" rx="7" class="bx-a5"/>
+          <text x="440" y="63" text-anchor="middle" class="b a">PostgreSQL</text>
+          <text x="440" y="79" text-anchor="middle" class="s">探し方を選び、探す</text>
+          <rect x="508" y="44" width="124" height="44" rx="7" class="bx-a6"/>
+          <text x="570" y="63" text-anchor="middle" class="mb">index_tags_on_name</text>
+          <text x="570" y="79" text-anchor="middle" class="s">B-tree</text>
+          <rect x="638" y="44" width="124" height="44" rx="7" class="bx-a4"/>
+          <text x="700" y="63" text-anchor="middle" class="b a">tags テーブル</text>
+          <text x="700" y="79" text-anchor="middle" class="s">行が入っている</text>
+
+          <!-- 場面 1 -->
+          <line x1="180" y1="126" x2="306" y2="126" class="ln-a2" marker-end="url(#f2-a2)"/>
+          <text x="245" y="118" text-anchor="middle" class="a">find_by</text>
+          <line x1="310" y1="156" x2="436" y2="156" class="ln-a3" marker-end="url(#f2-a3)"/>
+          <text x="375" y="148" text-anchor="middle" class="a">SQL</text>
+
+          <!-- 場面 2a -->
+          <line x1="440" y1="220" x2="696" y2="220" class="ln-a5" marker-end="url(#f2-a5)"/>
+          <text x="635" y="212" text-anchor="middle" class="a">全行を読む</text>
+          <line x1="700" y1="250" x2="444" y2="250" class="ln-a4" marker-end="url(#f2-a4)"/>
+          <text x="635" y="242" text-anchor="middle" class="a">100,001 行</text>
+
+          <!-- 場面 2b -->
+          <line x1="440" y1="314" x2="566" y2="314" class="ln-a5" marker-end="url(#f2-a5)"/>
+          <text x="505" y="306" text-anchor="middle" class="a">peach をたどる</text>
+          <line x1="570" y1="344" x2="444" y2="344" class="ln-a6" marker-end="url(#f2-a6)"/>
+          <text x="505" y="336" text-anchor="middle" class="a">行の場所</text>
+          <line x1="440" y1="374" x2="696" y2="374" class="ln-a5" marker-end="url(#f2-a5)"/>
+          <text x="635" y="366" text-anchor="middle" class="a">1行だけ読む</text>
+          <line x1="700" y1="404" x2="444" y2="404" class="ln-a4" marker-end="url(#f2-a4)"/>
+          <text x="635" y="396" text-anchor="middle" class="a">1行</text>
+
+          <!-- 場面 3 -->
+          <line x1="440" y1="468" x2="314" y2="468" class="ln-a5" marker-end="url(#f2-a5)"/>
+          <text x="375" y="460" text-anchor="middle" class="a">行</text>
+          <line x1="310" y1="498" x2="184" y2="498" class="ln-a3" marker-end="url(#f2-a3)"/>
+          <text x="245" y="490" text-anchor="middle" class="a">Tag オブジェクト</text>
+        </svg>
+      </div>
+      <figcaption>図2:場面 1 と場面 3 は、インデックスがあってもなくても同じです。違うのは、PostgreSQL が行を探す場面 2 だけです。場面 2a では、PostgreSQL はインデックスを使いません。</figcaption>
+    </figure>
+
+    <h3 class="scene-h">場面 1:SQL を送る</h3>
+    <ol class="flow">
+      <li><span class="t-a2">Rails のコード</span> が、<span class="t-a3">Active Record</span> の <code>Tag.find_by(name: "peach")</code> を呼びます。</li>
+      <li><span class="t-a3">Active Record</span> が、<code>SELECT * FROM tags WHERE name = 'peach' LIMIT 1</code> という SQL を作り、<span class="t-a5">PostgreSQL</span> に送ります。</li>
+    </ol>
+    <h3 class="scene-h">場面 2:行を探す<span class="tag">2a と 2b のどちらか</span></h3>
+    <ol class="flow">
+      <li><span class="t-a5">PostgreSQL</span> のプランナーが、使えるインデックスがあるか、テーブルに何行あるかをもとに、探し方ごとの手間(cost)を見積もり、安い方を選びます。</li>
+      <li>2a(Seq Scan):<span class="t-a5">PostgreSQL</span> が、<span class="t-a4">tags テーブル</span> を先頭から1行ずつ読み、<code>name</code> が <code>peach</code> かを確認します。</li>
+      <li>2b(Index Scan):<span class="t-a5">PostgreSQL</span> が、<span class="t-a6">index_tags_on_name</span> をたどって <code>peach</code> の行の場所を得てから、<span class="t-a4">tags テーブル</span> のその1行だけを読みます。</li>
+    </ol>
+    <div class="note here"><p>項目2で作ったインデックスは、場面 2b を可能にします。インデックスがなければ、PostgreSQL には場面 2a しか選べません。</p></div>
+    <h3 class="scene-h">場面 3:結果を返す</h3>
+    <ol class="flow">
+      <li><span class="t-a5">PostgreSQL</span> が、見つけた行を <span class="t-a3">Active Record</span> に返します。</li>
+      <li><span class="t-a3">Active Record</span> が、行を <code>Tag</code> のオブジェクトに変えて、<span class="t-a2">Rails のコード</span> に返します。見つからなければ <code>nil</code> を返します。</li>
+    </ol>
+  </section>
+
+  <section id="object">
+    <h2><span class="num">4</span>peach を探す道のり</h2>
+    <p>場面 2 を拡大します。この章の数値は、ローカルの開発用の DB で計測したものです。<code>tags</code> に <code>tag1</code>〜<code>tag100000</code> の10万行を入れ、最後に <code>peach</code> を1行入れて、場面 1 と同じ SQL を実行しました(計測の後、ロールバックで消しています)。</p>
+
+    <h3>場面 2a:Seq Scan(インデックスなし)</h3>
+    <figure>
+      <div class="figbox">
+        <svg class="mid" viewBox="0 0 700 290" role="img" aria-label="Seq Scan の図。PostgreSQL が tags テーブルを先頭の行から順に読み、name が peach でない行を捨て、最後の行で peach を見つける">
+          <defs>
+            <marker id="f3-a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a5"/></marker>
+          </defs>
+          <rect x="20" y="36" width="140" height="56" rx="8" class="bx-a5"/>
+          <text x="90" y="60" text-anchor="middle" class="b">PostgreSQL</text>
+          <text x="90" y="80" text-anchor="middle" class="s">Seq Scan</text>
+          <polyline points="160,64 200,64 200,217" class="ln-a5" marker-end="url(#f3-a5)"/>
+          <text x="192" y="150" text-anchor="end" class="a">先頭から</text>
+          <text x="192" y="166" text-anchor="end" class="a">1行ずつ読む</text>
+
+          <text x="345" y="24" text-anchor="middle" class="s">tags テーブル(行は入れた順)</text>
+          <rect x="220" y="32" width="250" height="26" class="bx-a4"/>
+          <text x="275" y="50" text-anchor="middle" class="s">id</text>
+          <text x="400" y="50" text-anchor="middle" class="s">name</text>
+          <rect x="220" y="58" width="250" height="30" class="bx-a4"/>
+          <text x="275" y="78" text-anchor="middle" class="mi">1</text>
+          <text x="400" y="78" text-anchor="middle" class="mi">tag1</text>
+          <rect x="220" y="88" width="250" height="30" class="bx-a4"/>
+          <text x="275" y="108" text-anchor="middle" class="mi">2</text>
+          <text x="400" y="108" text-anchor="middle" class="mi">tag2</text>
+          <rect x="220" y="118" width="250" height="30" class="bx-a4"/>
+          <text x="275" y="138" text-anchor="middle" class="mi">3</text>
+          <text x="400" y="138" text-anchor="middle" class="mi">tag3</text>
+          <rect x="220" y="148" width="250" height="30" class="bx-a4"/>
+          <text x="275" y="168" text-anchor="middle" class="mi">…</text>
+          <text x="400" y="168" text-anchor="middle" class="mi">…</text>
+          <rect x="220" y="178" width="250" height="30" class="bx-a4"/>
+          <text x="275" y="198" text-anchor="middle" class="mi">100000</text>
+          <text x="400" y="198" text-anchor="middle" class="mi">tag100000</text>
+          <rect x="220" y="208" width="250" height="30" class="bx-a5"/>
+          <text x="275" y="228" text-anchor="middle" class="mi">100001</text>
+          <text x="400" y="228" text-anchor="middle" class="mi b">peach</text>
+          <line x1="330" y1="32" x2="330" y2="238" class="ln"/>
+
+          <text x="490" y="78" class="a">× peach ではない → 捨てる</text>
+          <text x="490" y="108" class="a">× 捨てる</text>
+          <text x="490" y="138" class="a">× 捨てる</text>
+          <text x="490" y="168" class="s">(同じ確認を約10万回)</text>
+          <text x="490" y="198" class="a">× 捨てる</text>
+          <text x="490" y="228" class="a b">✓ 一致 → 返す</text>
+
+          <text x="20" y="274" class="a">読んだもの:テーブルの全 824 ページ(100,001 行)  捨てた行:100,000  実行時間:3.5 ms</text>
+        </svg>
+      </div>
+      <figcaption>図3:PostgreSQL は、テーブルの行が名前の順に並んでいないので、どの行に peach があるかを読む前に知る方法がありません。この実験では peach を最後に入れたので、全行を読みました。ページは、PostgreSQL がディスクとやりとりする単位(8KB)で、1ページに約120行入っています。</figcaption>
+    </figure>
+
+    <h3>場面 2b:Index Scan(インデックスあり)</h3>
+    <p>B-tree は、値を辞書順に並べた葉と、どの葉に進めばよいかを示すルートと枝でできた、木の形のデータです。PostgreSQL は、ルートから順に「探す値は区切りの値より前か後か」を比べて、進む枝を1つに決めます。</p>
+    <figure>
+      <div class="figbox">
+        <svg class="mid" viewBox="0 0 760 360" role="img" aria-label="Index Scan の図。PostgreSQL が B-tree のルートで peach は m 以降なので右へ、枝で t より前なので左へ進み、葉で peach と行の場所を見つけ、tags テーブルのその1行だけを読む">
+          <defs>
+            <marker id="f4-a5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a5"/></marker>
+          </defs>
+          <rect x="20" y="40" width="475" height="285" rx="12" class="bx-frame"/>
+          <text x="36" y="60" class="s">index_tags_on_name(B-tree)</text>
+          <text x="30" y="95" class="s">ルート</text>
+          <text x="30" y="175" class="s">枝</text>
+          <text x="30" y="272" class="s">葉</text>
+
+          <rect x="170" y="70" width="180" height="40" rx="6" class="bx-a6"/>
+          <line x1="260" y1="70" x2="260" y2="110" class="ln"/>
+          <text x="215" y="95" text-anchor="middle" class="mi">&lt; "m"</text>
+          <text x="305" y="95" text-anchor="middle" class="mi b">≥ "m"</text>
+
+          <rect x="70" y="150" width="160" height="40" rx="6" class="bx-a6"/>
+          <line x1="150" y1="150" x2="150" y2="190" class="ln"/>
+          <text x="110" y="175" text-anchor="middle" class="mi">&lt; "f"</text>
+          <text x="190" y="175" text-anchor="middle" class="mi">≥ "f"</text>
+          <rect x="290" y="150" width="160" height="40" rx="6" class="bx-a6"/>
+          <line x1="370" y1="150" x2="370" y2="190" class="ln"/>
+          <text x="330" y="175" text-anchor="middle" class="mi b">&lt; "t"</text>
+          <text x="410" y="175" text-anchor="middle" class="mi">≥ "t"</text>
+
+          <rect x="75" y="236" width="95" height="64" rx="6" class="bx-a6"/>
+          <text x="122" y="258" text-anchor="middle" class="mi">apple</text>
+          <text x="122" y="276" text-anchor="middle" class="mi">banana</text>
+          <rect x="180" y="236" width="95" height="64" rx="6" class="bx-a6"/>
+          <text x="227" y="258" text-anchor="middle" class="mi">grape</text>
+          <text x="227" y="276" text-anchor="middle" class="mi">lemon</text>
+          <rect x="285" y="236" width="95" height="64" rx="6" class="bx-a6"/>
+          <text x="332" y="256" text-anchor="middle" class="mi">melon</text>
+          <text x="332" y="274" text-anchor="middle" class="mi b">peach</text>
+          <text x="332" y="292" text-anchor="middle" class="mi">plum</text>
+          <rect x="390" y="236" width="95" height="64" rx="6" class="bx-a6"/>
+          <text x="437" y="258" text-anchor="middle" class="mi">tomato</text>
+          <text x="437" y="276" text-anchor="middle" class="mi">yuzu</text>
+
+          <line x1="215" y1="110" x2="150" y2="146" class="ln"/>
+          <line x1="110" y1="190" x2="122" y2="232" class="ln"/>
+          <line x1="190" y1="190" x2="227" y2="232" class="ln"/>
+          <line x1="410" y1="190" x2="437" y2="232" class="ln"/>
+          <line x1="305" y1="110" x2="368" y2="145" class="ln-a5" marker-end="url(#f4-a5)"/>
+          <text x="352" y="124" class="a b">②</text>
+          <line x1="330" y1="190" x2="332" y2="231" class="ln-a5" marker-end="url(#f4-a5)"/>
+          <text x="344" y="216" class="a b">③</text>
+
+          <rect x="540" y="62" width="200" height="56" rx="8" class="bx-a5"/>
+          <text x="640" y="86" text-anchor="middle" class="b">PostgreSQL</text>
+          <text x="640" y="106" text-anchor="middle" class="s">Index Scan</text>
+          <line x1="540" y1="90" x2="354" y2="90" class="ln-a5" marker-end="url(#f4-a5)"/>
+          <text x="445" y="82" text-anchor="middle" class="a">① ルートから</text>
+
+          <rect x="530" y="170" width="210" height="125" rx="12" class="bx-frame"/>
+          <text x="546" y="192" class="s">tags テーブル</text>
+          <rect x="545" y="204" width="180" height="26" class="bx-a4"/>
+          <text x="572" y="222" text-anchor="middle" class="mi">1</text>
+          <text x="662" y="222" text-anchor="middle" class="mi">apple</text>
+          <rect x="545" y="230" width="180" height="26" class="bx-a4"/>
+          <text x="572" y="248" text-anchor="middle" class="mi">…</text>
+          <text x="662" y="248" text-anchor="middle" class="mi">…</text>
+          <rect x="545" y="256" width="180" height="26" class="bx-a5"/>
+          <text x="572" y="274" text-anchor="middle" class="mi">7</text>
+          <text x="662" y="274" text-anchor="middle" class="mi b">peach</text>
+          <line x1="600" y1="204" x2="600" y2="282" class="ln"/>
+
+          <polyline points="332,300 332,345 635,345 635,287" class="ln-a5" marker-end="url(#f4-a5)"/>
+          <text x="484" y="337" text-anchor="middle" class="a">④ その1行だけ読む</text>
+        </svg>
+      </div>
+      <figcaption>図4:PostgreSQL がたどる道のり(色の付いた矢印)です。B-tree の中のタグの名前(果物の名前)と区切りの値は、仕組みを見せるための例です。実験のデータ(tag1〜tag100000 と peach)では、区切りの値は別のものになりますが、段数とたどり方は同じです。</figcaption>
+    </figure>
+    <ol class="flow">
+      <li><span class="t-a5">PostgreSQL</span> が、<span class="t-a6">index_tags_on_name</span> のルートから探し始めます。</li>
+      <li><span class="t-a5">PostgreSQL</span> が、ルートで <code>peach</code> と区切りの <code>m</code> を比べます。<code>peach</code> は <code>m</code> 以降なので、右の枝に進みます。</li>
+      <li><span class="t-a5">PostgreSQL</span> が、枝で <code>peach</code> と区切りの <code>t</code> を比べます。<code>t</code> より前なので、左の葉に進みます。葉で <code>peach</code> と、それに添えられた行の場所を見つけます。</li>
+      <li><span class="t-a5">PostgreSQL</span> が、<span class="t-a4">tags テーブル</span> の、その場所の1行だけを読みます。</li>
+    </ol>
+
+    <h3>計測した数値</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th></th><th>Seq Scan(インデックスなし)</th><th>Index Scan(インデックスあり)</th></tr></thead>
+        <tbody>
+          <tr><td>PostgreSQL が読んだもの</td><td>テーブルの全 824 ページ</td><td>4 ページ(B-tree の3段 + テーブルの1ページ)</td></tr>
+          <tr><td>条件に合わず捨てた行</td><td>100,000 行</td><td>0 行</td></tr>
+          <tr><td>実行時間</td><td>3.5 ms</td><td>0.013 ms</td></tr>
+          <tr><td>行が10倍に増えたとき</td><td>読む量も約10倍になる</td><td>B-tree の段が増えるのは、ときどき1段だけ</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>B-tree の1つの箱(ページ)には、区切りの値が数百個入ります。そのため、10万行でも B-tree は3段で済みました。図4 では、区切りの値を1つずつにして描いています。</p>
+
+    <h3>一意の確認も、同じたどり方で行う</h3>
+    <p>結論から言うと、<strong>一意のインデックスは、行を足すたびに、場面 2b と同じたどり方で同じ値を探す</strong>仕組みです。</p>
+    <ol class="flow">
+      <li><span class="t-a2">Rails のコード</span> が、名前が <code>peach</code> のタグをもう1つ保存しようとすると、<span class="t-a3">Active Record</span> が <code>INSERT</code> の SQL を <span class="t-a5">PostgreSQL</span> に送ります。</li>
+      <li><span class="t-a5">PostgreSQL</span> が、新しい値 <code>peach</code> を <span class="t-a6">index_tags_on_name</span> に入れるために、図4 の ①〜③ と同じように、入れる場所の葉までたどります。</li>
+      <li>その葉に <code>peach</code> がすでにあるので、<span class="t-a5">PostgreSQL</span> は行を足さずにエラーを返します。<span class="t-a3">Active Record</span> は、このエラーを <code>ActiveRecord::RecordNotUnique</code> という例外にします。</li>
+    </ol>
+    <p>インデックスがなければ、同じ値がないことを確認するたびに、全行を読む必要があります。インデックスがあれば、確認は数ページを読むだけで済みます。そのため、一意の決まりは、インデックスに付けます(<code>add_index :tags, :name, unique: true</code>)。</p>
+  </section>
+
+  <section id="words">
+    <h2><span class="num">5</span>言葉:EXPLAIN の表示</h2>
+    <p>4章の数値は、SQL の前に <code>EXPLAIN ANALYZE</code> を付けて実行し、PostgreSQL に表示させたものです。Issue #61 の計測でも、同じ表示を読みます。</p>
+<pre><code><span class="c">-- インデックスあり</span>
+Limit  (cost=0.42..8.44 rows=1 width=32) (actual time=0.007..0.007 rows=1 loops=1)
+  ->  Index Scan using index_tags_on_name on tags  (cost=0.42..8.44 ...)
+        Index Cond: ((name)::text = 'peach'::text)
+Execution Time: 0.013 ms
+
+<span class="c">-- インデックスなし</span>
+Limit  (cost=0.00..2074.01 rows=1 width=32) (actual time=3.490..3.490 rows=1 loops=1)
+  ->  Seq Scan on tags  (cost=0.00..2074.01 ...)
+        Filter: ((name)::text = 'peach'::text)
+        Rows Removed by Filter: 100000
+Execution Time: 3.495 ms</code></pre>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>名前</th><th>何か</th><th>図のどこか</th></tr></thead>
+        <tbody>
+          <tr><td><code>EXPLAIN ANALYZE</code></td><td>SQL を実際に実行し、PostgreSQL が選んだ探し方と、かかった時間を表示させる</td><td>場面 2 の全体</td></tr>
+          <tr><td><code>Seq Scan on tags</code></td><td>テーブルを先頭から順に読む探し方</td><td>図3</td></tr>
+          <tr><td><code>Filter</code></td><td>Seq Scan で、読んだ行ごとに確認する条件</td><td>図3 の右の × と ✓</td></tr>
+          <tr><td><code>Rows Removed by Filter</code></td><td>条件に合わず捨てた行の数</td><td>図3 の × の数</td></tr>
+          <tr><td><code>Index Scan using index_tags_on_name</code></td><td>このインデックスをたどって探す探し方</td><td>図4</td></tr>
+          <tr><td><code>Index Cond</code></td><td>インデックスをたどるときに使う条件</td><td>図4 の ②③ の比較</td></tr>
+          <tr><td><code>cost=0.42..8.44</code></td><td>プランナーの見積もり(単位のない相対的な手間)。左が最初の1行を返すまで、右が全部を返すまで</td><td>場面 2 で探し方を選ぶ材料</td></tr>
+          <tr><td><code>actual time</code>、<code>Execution Time</code></td><td>実際にかかった時間(ミリ秒)</td><td>4章の「計測した数値」</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note"><p><strong>インデックスがあっても、Seq Scan が選ばれることがあります。</strong>プランナーは毎回 cost を見積もって安い方を選びます。行が数十件しかない小さなテーブルでは、B-tree をたどるより全行を読むほうが安いと見積もり、Seq Scan を選ぶことがあります。インデックスを作ったら必ず速くなる、とは限りません。どちらが選ばれたかは、EXPLAIN で確認します。</p></div>
+  </section>
+
+  <section id="steps">
+    <h2><span class="num">6</span>Issue #57 との対応</h2>
+    <p>このインデックスは、仕様書 <code>docs/specs/057-article-tags.md</code> の、次の項目で使われます。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>項目</th><th>何をするか</th><th>インデックスとの関係</th><th>完了条件</th></tr></thead>
+        <tbody>
+          <tr class="now"><td>2</td><td><code>tags</code> テーブルとインデックスを作る</td><td>インデックスを作る(今ここ)</td><td>AC-2、AC-43</td></tr>
+          <tr><td>5</td><td><code>Tag</code> のバリデーションで、同じ名前がないか確認する</td><td>確認の SQL を、Index Scan で探せる</td><td>AC-2</td></tr>
+          <tr><td>8</td><td>記事の保存で、タグを探すか作る(<code>find_or_create_by!</code>)</td><td>探す SQL と、作るときの一意の確認の両方で使う</td><td>AC-3</td></tr>
+          <tr><td>10</td><td>一覧の <code>?tag=peach</code> で、名前でタグを探す</td><td>場面 2b そのもの</td><td>AC-16、AC-17</td></tr>
+          <tr><td>Issue #61</td><td>記事を大量に入れて計測し、インデックスで改善する</td><td>この章の EXPLAIN の読み方を使う</td><td>―</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="check">
+    <h2><span class="num">7</span>確認用の問い</h2>
+    <ol class="check">
+      <li>インデックスがないとき、PostgreSQL が全行を読まないと <code>peach</code> を見つけられないのは、なぜですか。<span class="hint">1章と、4章の図3 の説明です。</span></li>
+      <li>Index Scan で、PostgreSQL がテーブルから読むのは何行ですか。どこで行の場所を知りますか。<span class="hint">4章の図4 の ③ と ④ です。</span></li>
+      <li>一意のインデックスは、同じ名前の2つ目の行をどうやって止めますか。<span class="hint">4章の「一意の確認も、同じたどり方で行う」です。</span></li>
+      <li>EXPLAIN の表示で、Seq Scan のときにだけ出る行は何ですか。それは何の数ですか。<span class="hint">5章の表の <code>Rows Removed by Filter</code> です。</span></li>
+      <li>インデックスを作れば、必ず Index Scan になりますか。<span class="hint">5章の最後の注記です。</span></li>
+    </ol>
+  </section>
+</main>
+</body>
+</html>

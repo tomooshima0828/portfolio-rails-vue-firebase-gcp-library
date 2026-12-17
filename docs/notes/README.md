@@ -29,6 +29,7 @@
 | Issue #34 | ログが Cloud Logging と Error Reporting に届くまで | Rails が STDOUT に書いた1行が、Cloud Run、Cloud Logging、Error Reporting を通る流れ。1行の JSON にする理由と `@type` を付ける理由。仕様書 034 に出てくる言葉の用語集 | [034-cloud-logging.html](034-cloud-logging.html) |
 | Issue #34 | ログを JSON にする方法と、例外を届ける方法 | ADR 0010 の2つの判断。lograge ではリクエストのログしか JSON にならないことと、API 直送で gem、権限、外部への通信が増えること(ADR 0010 の判断材料) | [034-logging-options.html](034-logging-options.html) |
 | Issue #35 | リクエストの数と、DB の接続の数 | Cloud Run の同時実行数、Puma のスレッド、Rails の接続の上限、Cloud SQL の最大接続数の関係。Issue #35 で決める4つの値の計算と、worker・CPU を増やすときの見直し | [035-cloud-run-scaling.html](035-cloud-run-scaling.html) |
+| Issue #57 | Seq Scan と Index Scan | インデックスがないとき・あるときに、PostgreSQL が行を探す方法(全行を順に読む / B-tree をたどる)。計測した数値、一意のインデックスが重複を止める仕組み、EXPLAIN の表示の読み方 | [057-index-scan.html](057-index-scan.html) |
 
 ## Issue に紐づかないもの
 

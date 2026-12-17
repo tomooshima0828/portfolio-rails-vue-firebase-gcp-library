@@ -94,7 +94,7 @@ function listViewProps() {
   return props(route)
 }
 
-describe('一覧画面に渡すページ番号', () => {
+describe('一覧画面に渡すページ番号とタグ', () => {
   beforeEach(async () => {
     fakeAuth.authStateReady.mockResolvedValue(undefined)
     await router.push('/articles/1')
@@ -103,18 +103,50 @@ describe('一覧画面に渡すページ番号', () => {
   it('/?page=2 を開いたとき、一覧画面にページ番号 2 を渡す', async () => {
     await router.push('/?page=2')
 
-    expect(listViewProps()).toEqual({ page: 2 })
+    expect(listViewProps()).toEqual({ page: 2, tag: null })
   })
 
   it('/ を開いたとき、一覧画面にページ番号 1 を渡す', async () => {
     await router.push('/')
 
-    expect(listViewProps()).toEqual({ page: 1 })
+    expect(listViewProps()).toEqual({ page: 1, tag: null })
   })
 
   it('page が数でない場合(/?page=abc)、一覧画面にページ番号 1 を渡す', async () => {
     await router.push('/?page=abc')
 
-    expect(listViewProps()).toEqual({ page: 1 })
+    expect(listViewProps()).toEqual({ page: 1, tag: null })
+  })
+
+  it('/?tag=rails を開いたとき、一覧画面にタグ rails を渡す', async () => {
+    await router.push('/?tag=rails')
+
+    expect(listViewProps()).toEqual({ page: 1, tag: 'rails' })
+  })
+
+  it('/?tag=rails&page=2 を開いたとき、一覧画面にタグ rails とページ番号 2 を渡す', async () => {
+    await router.push('/?tag=rails&page=2')
+
+    expect(listViewProps()).toEqual({ page: 2, tag: 'rails' })
+  })
+
+  it('tag が空の場合(/?tag=)、一覧画面にタグとして null を渡す', async () => {
+    await router.push('/?tag=')
+
+    expect(listViewProps()).toEqual({ page: 1, tag: null })
+  })
+
+  // 一覧画面と詳細画面のタグのリンクは、この形で行き先を作る。router が変換した URL を、元のタグに読み戻せることを確かめる
+  it('日本語や & を含むタグへのリンクで開いたとき、一覧画面に元のタグを渡す', async () => {
+    await router.push({ path: '/', query: { tag: 'a&b テスト' } })
+
+    expect(listViewProps()).toEqual({ page: 1, tag: 'a&b テスト' })
+  })
+
+  // 絞り込みは1つのタグだけ。画面がこの URL を作ることはないので、手で打った場合は絞り込まない
+  it('tag が複数ある場合(/?tag=a&tag=b)、一覧画面にタグとして null を渡す', async () => {
+    await router.push('/?tag=a&tag=b')
+
+    expect(listViewProps()).toEqual({ page: 1, tag: null })
   })
 })

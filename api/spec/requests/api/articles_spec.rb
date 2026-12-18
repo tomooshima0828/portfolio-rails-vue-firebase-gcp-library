@@ -362,7 +362,7 @@ RSpec.describe "記事の API", type: :request do
         tagged = create_articles(21).each { |article| article.update!(tag_names: [ "rails" ]) }
         Article.create!(member:, title: "タグなし", body: "本文")
 
-        get "/api/articles", params: { tag: "rails", page: 2 }
+        get "/api/articles", params: { page: 2, tag: "rails" }
 
         expect(response.parsed_body["articles"].pluck("id")).to eq([ tagged.last.id ])
         expect(response.parsed_body["meta"]).to eq("page" => 2, "per_page" => 20, "total_count" => 21, "total_pages" => 2)
@@ -450,7 +450,7 @@ RSpec.describe "記事の API", type: :request do
         matched = create_articles(21)
         Article.create!(member:, title: "合わない記事", body: "本文")
 
-        get "/api/articles", params: { q: "時間前", page: 2 }
+        get "/api/articles", params: { page: 2, q: "時間前" }
 
         expect(response.parsed_body["articles"].pluck("id")).to eq([ matched.last.id ])
         expect(response.parsed_body["meta"]).to eq("page" => 2, "per_page" => 20, "total_count" => 21, "total_pages" => 2)

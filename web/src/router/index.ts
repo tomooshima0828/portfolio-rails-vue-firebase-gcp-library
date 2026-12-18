@@ -6,8 +6,11 @@ import ArticleEditView from '@/views/ArticleEditView.vue'
 import ArticleListView from '@/views/ArticleListView.vue'
 import ArticleNewView from '@/views/ArticleNewView.vue'
 
-// URL のクエリの値を、1つの文字列として取り出す。
-// ないとき、空のとき、?tag=a&tag=b のように複数あるとき(配列になる)は null(絞り込まない)
+// 例:
+//   ?tag=rails     → 'rails'
+//   ?q=N%2B1       → 'N+1'(router が元に戻した値)
+//   ?tag=、tag なし → null(絞り込まない)
+//   ?tag=a&tag=b   → null(複数あると配列になる)
 function queryValue(value: LocationQueryValue | LocationQueryValue[] | undefined): string | null {
   return typeof value === 'string' && value !== '' ? value : null
 }

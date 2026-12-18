@@ -1,10 +1,19 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, type LocationQueryValue } from 'vue-router'
 
 import { auth } from '@/firebase'
 import ArticleDetailView from '@/views/ArticleDetailView.vue'
 import ArticleEditView from '@/views/ArticleEditView.vue'
 import ArticleListView from '@/views/ArticleListView.vue'
 import ArticleNewView from '@/views/ArticleNewView.vue'
+
+// 例:
+//   ?tag=rails     → 'rails'
+//   ?q=N%2B1       → 'N+1'(router が元に戻した値)
+//   ?tag=、tag なし → null(絞り込まない)
+//   ?tag=a&tag=b   → null(複数あると配列になる)
+function queryValue(value: LocationQueryValue | LocationQueryValue[] | undefined): string | null {
+  return typeof value === 'string' && value !== '' ? value : null
+}
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -17,8 +26,9 @@ const router = createRouter({
       // 2.5 や -1 などが正しいページかの判断は、API が行う(画面は API が返したページ番号を表示に使う)
       props: (route) => ({
         page: Number(route.query.page) || 1,
-        // ?tag= の値を渡す。ないとき、空のとき、?tag=a&tag=b のように複数あるときは null(絞り込まない)
-        tag: typeof route.query.tag === 'string' && route.query.tag !== '' ? route.query.tag : null,
+        // ?tag= と ?q= の値を渡す。router は、%2B などの変換を元に戻した値を route.query に入れる
+        tag: queryValue(route.query.tag),
+        q: queryValue(route.query.q),
       }),
     },
     // ログインが必要な画面には requiresAuth を付ける。下のガードがこれを見る

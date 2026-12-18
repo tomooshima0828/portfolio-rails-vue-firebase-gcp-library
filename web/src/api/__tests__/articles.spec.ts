@@ -61,7 +61,7 @@ describe('fetchArticles', () => {
   it('指定したページを GET /api/articles?page=N で取り、記事とページの情報を返す', async () => {
     respond({ articles: [articleSummary], meta }, 200)
 
-    expect(await fetchArticles(2)).toEqual({ articles: [articleSummary], meta })
+    expect(await fetchArticles({ page: 2 })).toEqual({ articles: [articleSummary], meta })
     expect(sent().path).toBe('/api/articles?page=2')
     expect(sent().init.method ?? 'GET').toBe('GET')
   })
@@ -69,7 +69,7 @@ describe('fetchArticles', () => {
   it('タグを指定した場合、GET /api/articles?page=N&tag=名前 で取る', async () => {
     respond({ articles: [articleSummary], meta }, 200)
 
-    await fetchArticles(2, 'rails')
+    await fetchArticles({ page: 2, tag: 'rails' })
 
     expect(sent().path).toBe('/api/articles?page=2&tag=rails')
   })
@@ -78,17 +78,53 @@ describe('fetchArticles', () => {
   it('タグに日本語や & や # が入っていても、クエリの1つの値として送る', async () => {
     respond({ articles: [articleSummary], meta }, 200)
 
-    await fetchArticles(2, 'a&b #テスト')
+    await fetchArticles({ page: 2, tag: 'a&b #テスト' })
 
     const query = new URLSearchParams(sent().path.split('?')[1])
     expect([...query.keys()]).toEqual(['page', 'tag'])
     expect(query.get('tag')).toBe('a&b #テスト')
   })
 
+  // + を変換せずに送ると、Rails は空白として読み、「N 1」で探してしまう
+  it('キーワードを指定した場合、GET /api/articles?page=N&q=キーワード で取り、+ は %2B に変換する', async () => {
+    respond({ articles: [articleSummary], meta }, 200)
+
+    await fetchArticles({ page: 2, q: 'N+1' })
+
+    expect(sent().path).toBe('/api/articles?page=2&q=N%2B1')
+  })
+
+  it('キーワードに日本語や空白や & や # が入っていても、クエリの1つの値として送る', async () => {
+    respond({ articles: [articleSummary], meta }, 200)
+
+    await fetchArticles({ page: 2, q: 'N+1 &#テスト' })
+
+    const query = new URLSearchParams(sent().path.split('?')[1])
+    expect([...query.keys()]).toEqual(['page', 'q'])
+    expect(query.get('q')).toBe('N+1 &#テスト')
+  })
+
+  it('タグとキーワードの両方を指定した場合、GET /api/articles?page=N&tag=名前&q=キーワード で取る', async () => {
+    respond({ articles: [articleSummary], meta }, 200)
+
+    await fetchArticles({ page: 2, tag: 'vue', q: 'Rails' })
+
+    expect(sent().path).toBe('/api/articles?page=2&tag=vue&q=Rails')
+  })
+
+  // 一覧画面は、絞り込まないとき、ルーターから null を受け取って、そのまま渡す
+  it('タグとキーワードが null の場合、GET /api/articles?page=N で取る', async () => {
+    respond({ articles: [articleSummary], meta }, 200)
+
+    await fetchArticles({ page: 2, tag: null, q: null })
+
+    expect(sent().path).toBe('/api/articles?page=2')
+  })
+
   it('失敗した場合、エラーを投げる', async () => {
     respond({}, 500)
 
-    await expect(fetchArticles(1)).rejects.toThrow()
+    await expect(fetchArticles({ page: 1 })).rejects.toThrow()
   })
 })
 

@@ -362,9 +362,97 @@ RSpec.describe "記事の API", type: :request do
         tagged = create_articles(21).each { |article| article.update!(tag_names: [ "rails" ]) }
         Article.create!(member:, title: "タグなし", body: "本文")
 
-        get "/api/articles", params: { tag: "rails", page: 2 }
+        get "/api/articles", params: { page: 2, tag: "rails" }
 
         expect(response.parsed_body["articles"].pluck("id")).to eq([ tagged.last.id ])
+        expect(response.parsed_body["meta"]).to eq("page" => 2, "per_page" => 20, "total_count" => 21, "total_pages" => 2)
+      end
+    end
+
+    describe "キーワードでの絞り込み(q)" do
+      let!(:title_match) { Article.create!(member:, title: "Rails のトランザクション", body: "本文", created_at: 3.hours.ago, tag_names: [ "rails" ]) }
+      let!(:body_match) { Article.create!(member:, title: "Vue の画面", body: "Rails の API を呼ぶ", created_at: 2.hours.ago, tag_names: [ "vue" ]) }
+      let!(:unrelated) { Article.create!(member:, title: "Docker の設定", body: "compose を使う", created_at: 1.hour.ago) }
+
+      it "タイトルか本文に q を含む記事だけを、新しい順に返し、件数も絞った記事で数える" do
+        get "/api/articles", params: { q: "Rails" }
+
+        expect(response.parsed_body["articles"].pluck("id")).to eq([ body_match.id, title_match.id ])
+        expect(response.parsed_body["meta"]).to eq("page" => 1, "per_page" => 20, "total_count" => 2, "total_pages" => 1)
+      end
+
+      it "英字の大文字と小文字を区別せずに探す" do
+        get "/api/articles", params: { q: "rails" }
+
+        expect(response.parsed_body["articles"].pluck("id")).to eq([ body_match.id, title_match.id ])
+      end
+
+      # Vue はタイトル、Rails は本文にある。「Rails」だけを含む title_match は返さない
+      it "半角の空白で区切った複数の語は、すべての語を含む記事だけを返す" do
+        get "/api/articles", params: { q: "Vue Rails" }
+
+        expect(response.parsed_body["articles"].pluck("id")).to eq([ body_match.id ])
+      end
+
+      it "全角の空白も、語の区切りとして扱う" do
+        get "/api/articles", params: { q: "Vue　Rails" }
+
+        expect(response.parsed_body["articles"].pluck("id")).to eq([ body_match.id ])
+      end
+
+      # タグ vue だけなら2件、q の Rails だけなら2件が合う。両方に合うのは body_match だけ
+      it "tag と q の両方を指定した場合、両方を満たす記事だけを返す" do
+        Article.create!(member:, title: "Vue のテスト", body: "本文", tag_names: [ "vue" ])
+
+        get "/api/articles", params: { tag: "vue", q: "Rails" }
+
+        expect(response.parsed_body["articles"].pluck("id")).to eq([ body_match.id ])
+      end
+
+      it "q を含む記事がない場合、200 と、空の articles と、件数が0のページの情報を返す" do
+        get "/api/articles", params: { q: "Python" }
+
+        expect(response).to have_http_status(:ok)
+        expect(response.parsed_body).to eq(
+          "articles" => [],
+          "meta" => { "page" => 1, "per_page" => 20, "total_count" => 0, "total_pages" => 0 }
+        )
+      end
+
+      [ "", "　 " ].each do |q|
+        it "q が #{q.inspect} の場合、絞り込まずに返す" do
+          get "/api/articles", params: { q: }
+
+          expect(response.parsed_body["articles"].pluck("id")).to eq([ unrelated.id, body_match.id, title_match.id ])
+        end
+      end
+
+      # ILIKE では、% は「何文字でも」、_ は「どれか1文字」、\ は次の文字をそのまま扱う印になる。
+      # q のこれらの文字は、文字そのものとして探す
+      {
+        "100%" => [ "100% の確認", "1000 件" ],
+        "a_b" => [ "a_b の書き方", "axb の書き方" ],
+        "C:\\temp" => [ "C:\\temp に置く", "C:temp に置く" ]
+      }.each do |q, (matching_body, other_body)|
+        it "q が #{q} の場合、#{q} を文字そのものとして探す" do
+          matching = Article.create!(member:, title: "記号", body: matching_body)
+          Article.create!(member:, title: "記号", body: other_body)
+
+          get "/api/articles", params: { q: }
+
+          expect(response.parsed_body["articles"].pluck("id")).to eq([ matching.id ])
+        end
+      end
+    end
+
+    context "q を含む記事が21件ある場合" do
+      it "キーワードで絞り込んだまま、ページに分けて返す" do
+        matched = create_articles(21)
+        Article.create!(member:, title: "合わない記事", body: "本文")
+
+        get "/api/articles", params: { page: 2, q: "時間前" }
+
+        expect(response.parsed_body["articles"].pluck("id")).to eq([ matched.last.id ])
         expect(response.parsed_body["meta"]).to eq("page" => 2, "per_page" => 20, "total_count" => 21, "total_pages" => 2)
       end
     end

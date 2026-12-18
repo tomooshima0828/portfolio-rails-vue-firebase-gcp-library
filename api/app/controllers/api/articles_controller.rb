@@ -13,7 +13,8 @@ module Api
     # 一覧で返す、本文の抜粋の文字数
     EXCERPT_LENGTH = 100
 
-    # 記事を新しい順に並べ、page で指定したページの記事と、ページの情報を返す。tag を指定したときは、そのタグの記事だけにする
+    # 記事を新しい順に並べ、page で指定したページの記事と、ページの情報を返す。tag を指定したときは、そのタグの記事だけにする。
+    # q を指定したときは、タイトルか本文に q の語をすべて含む記事だけにする
     def index
       page = page_param
       articles = filtered_articles
@@ -71,16 +72,36 @@ module Api
       params.expect(article: [ :title, :body, tag_names: [] ])
     end
 
-    # tag を指定したときは、そのタグが付いた記事だけに絞る。
-    # タグがなければ、記事を探す SQL を実行せずに、空の一覧にする
+    # tag と q で記事を絞る。どちらも、空なら絞らない。
+    # tag を指定したときは、そのタグが付いた記事だけに絞る。タグがなければ、記事を探す SQL を実行せずに、空の一覧にする
     def filtered_articles
+      articles = Article.all
+
       name = params[:tag]
-      return Article.all if name.blank?
+      if name.present?
+        tag = Tag.find_by(name:)
+        return Article.none unless tag
 
-      tag = Tag.find_by(name:)
-      return Article.none unless tag
+        articles = articles.joins(:article_tags).where(article_tags: { tag_id: tag.id })
+      end
 
-      Article.joins(:article_tags).where(article_tags: { tag_id: tag.id })
+      # 語ごとに、「タイトルか本文に含む」の条件を足す。where を重ねると AND になるので、すべての語を含む記事が残る。
+      # sanitize_sql_like は、ILIKE で特別な意味を持つ % _ \ を、文字そのものとして探すように変える
+      search_words.each do |word|
+        articles = articles.where("articles.title ILIKE :pattern OR articles.body ILIKE :pattern",
+                                  pattern: "%#{Article.sanitize_sql_like(word)}%")
+      end
+      articles
+    end
+
+    # 例:
+    #   ?q=Vue　Rails(全角の空白) → ["Vue", "Rails"]
+    #   ?q= Rails  N+1           → ["Rails", "N+1"]
+    #   ?q=(空白だけ)、q なし      → []
+    #   ?q[]=Vue(配列)           → []
+    def search_words
+      q = params[:q]
+      q.is_a?(String) ? q.split(/[[:space:]]+/).compact_blank : []
     end
 
     # API の外に出す項目。articles にカラムが増えても、ここに足さない限り外に出ない

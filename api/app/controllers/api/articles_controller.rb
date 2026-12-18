@@ -94,7 +94,11 @@ module Api
       articles
     end
 
-    # q を、半角と全角の空白([[:space:]])で語に分ける。?q[]=x のように文字列でないときは、絞らない
+    # 例:
+    #   ?q=Vue　Rails(全角の空白) → ["Vue", "Rails"]
+    #   ?q= Rails  N+1           → ["Rails", "N+1"]
+    #   ?q=(空白だけ)、q なし      → []
+    #   ?q[]=Vue(配列)           → []
     def search_words
       q = params[:q]
       q.is_a?(String) ? q.split(/[[:space:]]+/).compact_blank : []

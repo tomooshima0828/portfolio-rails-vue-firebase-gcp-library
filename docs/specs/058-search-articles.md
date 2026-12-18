@@ -82,8 +82,8 @@ API(`GET /api/articles`)
 2. `docs/adr/0011-search-articles-with-ilike.md`:検索の方式の決定
 3. `api/spec/requests/api/articles_spec.rb`:キーワードの request spec(AC-1〜AC-7)
 4. `api/app/controllers/api/articles_controller.rb`:`q` での絞り込み
-5. `web/src/api/__tests__/articles.spec.ts`:記事の API を呼ぶ関数のテスト(AC-8〜AC-10。Issue #57 のタグのテストも、新しい引数の形に書き換える)
-6. `web/src/api/articles.ts`:`fetchArticles` に、タグとキーワードをまとめて渡せるようにする
+5. `web/src/api/__tests__/articles.spec.ts`:記事の API を呼ぶ関数のテスト(AC-8〜AC-10。Issue #57 までのテストも、新しい呼び方に書き換える)
+6. `web/src/api/articles.ts`:`fetchArticles` が、ページ番号、タグ、キーワードを1つのオブジェクトで受け取るようにする
 7. `web/src/router/__tests__/index.spec.ts`:一覧画面に渡すキーワードのテスト(AC-11、AC-12)
 8. `web/src/router/index.ts`:URL の `q` を一覧画面に渡す
 9. `web/src/views/__tests__/ArticleListView.spec.ts`:一覧画面のテスト(AC-13〜AC-20。Issue #57 の「絞り込みを外す」と「このタグの記事はありません」のテストも書き換える)
@@ -108,7 +108,7 @@ API(`GET /api/articles`)
 
 | 関数 | 受け取るもの | 返すもの |
 |---|---|---|
-| `fetchArticles(page, filters)`(変更) | ページ番号、`{ tag, q }`(どちらも省略できる。`filters` ごと省略できる) | `{ articles: ArticleSummary[], meta: PageMeta }`。失敗はエラーを投げる |
+| `fetchArticles({ page, tag, q })`(変更) | `page`(ページ番号。必須)、`tag`(タグの名前)、`q`(キーワード)。`tag` と `q` は省略でき、`null` のときも絞り込まない | `{ articles: ArticleSummary[], meta: PageMeta }`。失敗はエラーを投げる |
 
 ### 判断したこと
 
@@ -119,7 +119,7 @@ API(`GET /api/articles`)
 - **語の区切りは、`[[:space:]]` で、半角と全角の空白の両方とする**。日本語の入力では、全角の空白が入りやすいため
 - **`%`、`_`、`\` は、`sanitize_sql_like` で、文字そのものとして探す**。ILIKE では、`%` は「何文字でも」、`_` は「どれか1文字」を意味する。そのままでは「100%」で「1000」が見つかるなど、会員が意図しない記事が出るため
 - **空の `q` と空白だけの `q` は、絞り込まない**。`/?q=` のような URL と、空のまま「検索」を押した場合を、絞り込みなしと同じに扱うため
-- **`fetchArticles` は、タグとキーワードを、2番目の引数のオブジェクト `{ tag, q }` で受け取る**。引数を3つ並べると、呼ぶ側が `fetchArticles(1, null, 'N+1')` となり、どれが何か読みにくいため。Issue #57 のタグのテストも、この形に書き換える
+- **`fetchArticles` は、ページ番号、タグ、キーワードを、1つのオブジェクト `{ page, tag, q }` で受け取る**。TypeScript には Ruby のキーワード引数がないため、名前を付けて渡すには、オブジェクトを使う。引数を3つ並べると、呼ぶ側が `fetchArticles(1, null, 'N+1')` となり、どれが何か読みにくい。`page` だけを外に出す形(`fetchArticles(1, { q: 'N+1' })`)と比べても、呼ぶ側ですべての値に名前が付き、並びがそろう。一覧画面の props(`page`、`tag`、`q`)とも同じ形になる。Issue #57 までの呼び方(`fetchArticles(2)` など)も、この形に書き換える
 - **キーワードは、URL のクエリ文字列 `/?q=語` に持たせ、ルーターが一覧画面に props で渡す**。Issue #57 のタグと同じ形にする。再読み込みやブラウザの「戻る」でも、検索が保たれ、検索の結果の URL を共有できる。名前の `q` は、検索のクエリ文字列で一般的な名前
 - **検索したときは、1ページ目に移り、タグは保つ**。タグで絞り込んだ中から、さらに語で探せるようにするため。検索の前のページ番号のままでは、記事のないページになりやすい
 - **記事に付いたタグのリンクを押したときは、キーワードを外す**。Issue #57 のまま、`/?tag=名前` に移る。タグのリンクは「この話題の記事を見る」ための入口で、前の検索を保つと、記事が見つからないことが多いため

@@ -124,8 +124,8 @@ describe('一覧画面に渡すページ番号とタグとキーワード', () =
     expect(listViewProps()).toEqual({ page: 1, tag: 'rails', q: null })
   })
 
-  it('/?tag=rails&page=2 を開いたとき、一覧画面にタグ rails とページ番号 2 を渡す', async () => {
-    await router.push('/?tag=rails&page=2')
+  it('/?page=2&tag=rails を開いたとき、一覧画面にページ番号 2 とタグ rails を渡す', async () => {
+    await router.push('/?page=2&tag=rails')
 
     expect(listViewProps()).toEqual({ page: 2, tag: 'rails', q: null })
   })
@@ -157,8 +157,8 @@ describe('一覧画面に渡すページ番号とタグとキーワード', () =
     expect(listViewProps()).toEqual({ page: 1, tag: null, q: 'N+1' })
   })
 
-  it('/?tag=rails&q=Rails&page=2 を開いたとき、一覧画面にタグとキーワードとページ番号を渡す', async () => {
-    await router.push('/?tag=rails&q=Rails&page=2')
+  it('/?page=2&tag=rails&q=Rails を開いたとき、一覧画面にページ番号とタグとキーワードを渡す', async () => {
+    await router.push('/?page=2&tag=rails&q=Rails')
 
     expect(listViewProps()).toEqual({ page: 2, tag: 'rails', q: 'Rails' })
   })

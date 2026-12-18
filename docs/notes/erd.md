@@ -25,6 +25,7 @@ erDiagram
     bigint member_id FK
     string title
     text body
+    integer bookmarks_count "ブックマークの数。既定値は 0(Issue #59 で足す予定)"
   }
   tags {
     bigint id PK
@@ -35,6 +36,11 @@ erDiagram
     bigint article_id FK "tag_id との組で一意"
     bigint tag_id FK "article_id との組で一意"
   }
+  bookmarks {
+    bigint id PK
+    bigint member_id FK "article_id との組で一意"
+    bigint article_id FK "member_id との組で一意"
+  }
 ```
 
 記号の読み方:`||` は「ちょうど1つ」、`o{` は「0個以上」。たとえば `members ||--o{ articles` は、「記事1件には、書いた会員がちょうど1人いる。会員1人は、記事を0件以上持つ」と読む。
@@ -44,6 +50,7 @@ erDiagram
 - すべてのテーブルに `created_at` と `updated_at` があるが、図では省く
 - 図に描いたカラムは、すべて必須(`null: false`)
 - `article_tags` は、`article_id` と `tag_id` の組に一意のインデックスがある(同じ記事に同じタグを二重に付けない)。`tag_id` だけのインデックスもある
+- `bookmarks` は、`member_id` と `article_id` の組に一意のインデックスがある(同じ会員が同じ記事を二重にブックマークしない)。`article_id` だけのインデックスもある(Issue #59 で作る予定)
 
 ## テーブルの一覧
 
@@ -53,11 +60,12 @@ erDiagram
 | `articles` | 記事。書いた会員を持つ | 作った(Issue #9) |
 | `tags` | タグ。名前は小文字にそろえる | 作った(Issue #57) |
 | `article_tags` | 記事とタグをつなぐ | 作った(Issue #57) |
-| `bookmarks` | 会員が記事をブックマークしたこと | 予定(フェーズ3) |
+| `bookmarks` | 会員が記事をブックマークしたこと | 予定(Issue #59) |
 
 ## 図に描いていないこと
 
 - **タグは多対多**:記事1件に複数のタグが付き、タグ1つは複数の記事に付く。多対多は、2つのテーブルを直接つなげないので、間に `article_tags` を置く
-- **ブックマークも、会員と記事の多対多**:`bookmarks` が間をつなぐ。同じ会員が同じ記事を二重にブックマークしないよう、(`member_id`, `article_id`)に一意のインデックスを付ける見込み
+- **ブックマークも、会員と記事の多対多**:`bookmarks` が間をつなぐ。会員1人は記事を0件以上ブックマークでき、記事1件は0人以上の会員にブックマークされる
+- **ブックマークの数は、`articles` にも持つ(counter cache)**:`articles.bookmarks_count` は、Rails が `bookmarks` の行を足すたびに1増やし、消すたびに1減らす。一覧画面で記事ごとに `bookmarks` の行を数える SQL を実行せずに、数を表示するため(Issue #59)
 - **サムネイル画像**:Active Storage が、自分のテーブル(`active_storage_blobs`、`active_storage_attachments` など)を作って画像とのつながりを持つ。そのため、`articles` にカラムは足さない見込み(フェーズ3)
 - **コメントとリアクション**:PostgreSQL ではなく Firestore に置く([architecture.md](../architecture.md) の「機能一覧」)。Firestore の文書が、PostgreSQL の記事の `id` と、会員の Firebase の uid を持って、記事と会員を指す見込み(フェーズ4)。2つのデータベースをまたぐので、外部キーで守ることはできない

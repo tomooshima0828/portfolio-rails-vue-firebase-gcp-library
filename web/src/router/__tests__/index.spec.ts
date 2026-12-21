@@ -15,6 +15,7 @@ vi.mock('@/views/ArticleListView.vue', () => ({ default: { render: () => null } 
 vi.mock('@/views/ArticleNewView.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/views/ArticleDetailView.vue', () => ({ default: { render: () => null } }))
 vi.mock('@/views/ArticleEditView.vue', () => ({ default: { render: () => null } }))
+vi.mock('@/views/BookmarkListView.vue', () => ({ default: { render: () => null } }))
 
 // 今開いている画面の、登録したときのパス。登録していないパスに移った場合は undefined になる
 // (router は、登録していないパスにも移れてしまうため、currentRoute.value.path では確かめられない)
@@ -62,6 +63,20 @@ describe('ログインのガード', () => {
     await router.push('/articles/1/edit')
 
     expect(openedRoutePath()).toBe('/articles/:id/edit')
+  })
+
+  it('未ログインの会員が /bookmarks を開いたとき、一覧画面に移す', async () => {
+    await router.push('/bookmarks')
+
+    expect(openedRoutePath()).toBe('/')
+  })
+
+  it('ログインしている会員が /bookmarks を開いたとき、ブックマークの一覧の画面を開く', async () => {
+    fakeAuth.currentUser = { uid: 'uid-1' }
+
+    await router.push('/bookmarks')
+
+    expect(openedRoutePath()).toBe('/bookmarks')
   })
 
   it('ログイン状態の確認が終わるのを待ってから、開くかどうかを決める', async () => {
@@ -181,5 +196,35 @@ describe('一覧画面に渡すページ番号とタグとキーワード', () =
     await router.push('/?q=a&q=b')
 
     expect(listViewProps()).toEqual({ page: 1, tag: null, q: null })
+  })
+})
+
+// 画面に渡す props の確かめ方は、一覧画面と同じ
+const bookmarkListViewProps = listViewProps
+
+describe('ブックマークの一覧の画面に渡すページ番号', () => {
+  beforeEach(async () => {
+    // /bookmarks はログインが必要なので、ログインしている会員として開く
+    fakeAuth.currentUser = { uid: 'uid-1' }
+    fakeAuth.authStateReady.mockResolvedValue(undefined)
+    await router.push('/articles/1')
+  })
+
+  it('/bookmarks?page=2 を開いたとき、ページ番号 2 を渡す', async () => {
+    await router.push('/bookmarks?page=2')
+
+    expect(bookmarkListViewProps()).toEqual({ page: 2 })
+  })
+
+  it('/bookmarks を開いたとき、ページ番号 1 を渡す', async () => {
+    await router.push('/bookmarks')
+
+    expect(bookmarkListViewProps()).toEqual({ page: 1 })
+  })
+
+  it('page が数でない場合(/bookmarks?page=abc)、ページ番号 1 を渡す', async () => {
+    await router.push('/bookmarks?page=abc')
+
+    expect(bookmarkListViewProps()).toEqual({ page: 1 })
   })
 })

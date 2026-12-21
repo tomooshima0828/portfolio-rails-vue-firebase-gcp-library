@@ -5,6 +5,7 @@ import ArticleDetailView from '@/views/ArticleDetailView.vue'
 import ArticleEditView from '@/views/ArticleEditView.vue'
 import ArticleListView from '@/views/ArticleListView.vue'
 import ArticleNewView from '@/views/ArticleNewView.vue'
+import BookmarkListView from '@/views/BookmarkListView.vue'
 
 // 例:
 //   ?tag=rails     → 'rails'
@@ -39,6 +40,13 @@ const router = createRouter({
       path: '/articles/:id/edit',
       component: ArticleEditView,
       props: true,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/bookmarks',
+      component: BookmarkListView,
+      // 一覧画面と同じく、URL の ?page= を数にして渡す。数にできなければ 1 にする
+      props: (route) => ({ page: Number(route.query.page) || 1 }),
       meta: { requiresAuth: true },
     },
   ],

@@ -25,7 +25,7 @@ erDiagram
     bigint member_id FK
     string title
     text body
-    integer bookmarks_count "ブックマークの数。既定値は 0(Issue #59 で足す予定)"
+    integer bookmarks_count "ブックマークの数。既定値は 0"
   }
   tags {
     bigint id PK
@@ -50,7 +50,7 @@ erDiagram
 - すべてのテーブルに `created_at` と `updated_at` があるが、図では省く
 - 図に描いたカラムは、すべて必須(`null: false`)
 - `article_tags` は、`article_id` と `tag_id` の組に一意のインデックスがある(同じ記事に同じタグを二重に付けない)。`tag_id` だけのインデックスもある
-- `bookmarks` は、`member_id` と `article_id` の組に一意のインデックスがある(同じ会員が同じ記事を二重にブックマークしない)。`article_id` だけのインデックスもある(Issue #59 で作る予定)
+- `bookmarks` は、`member_id` と `article_id` の組に一意のインデックスがある(同じ会員が同じ記事を二重にブックマークしない)。`article_id` だけのインデックスもある
 
 ## テーブルの一覧
 
@@ -60,7 +60,7 @@ erDiagram
 | `articles` | 記事。書いた会員を持つ | 作った(Issue #9) |
 | `tags` | タグ。名前は小文字にそろえる | 作った(Issue #57) |
 | `article_tags` | 記事とタグをつなぐ | 作った(Issue #57) |
-| `bookmarks` | 会員が記事をブックマークしたこと | 予定(Issue #59) |
+| `bookmarks` | 会員が記事をブックマークしたこと | 作った(Issue #59) |
 
 ## 図に描いていないこと
 

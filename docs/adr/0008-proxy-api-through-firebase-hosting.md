@@ -30,7 +30,7 @@
 - **api と web を分けた構成のまま見せられる**。3 は、部品が一番少ないが、画面を直すだけでも Rails のイメージを作り直す必要があり、CDN もない。README の「api/ と web/ を分ける」構成とずれる。
 - **1 の損は、このアプリでは困らない**。損は次の2つ。
   - Firebase Hosting からの取り次ぎは、60秒で打ち切られる。このアプリの API は、1秒もかからない。
-  - Firebase Hosting の CDN が、API のレスポンスをキャッシュして、ほかの人に返すおそれがある。Firebase の文書によると、Cloud Run に取り次いだリクエストのレスポンスは、初めの値では CDN にキャッシュされない。キャッシュされるのは、レスポンスの `Cache-Control` に `public` を付けたときで、`private` なら、キャッシュしてよいのはリクエストした人のブラウザだけになる。また、Firebase の文書によると、Firebase Hosting は、取り次いだレスポンスの `Vary` に `Authorization` を足すので、ID トークンが違えば、同じキャッシュは返らない。ただし、実際のレスポンスの `Vary` には `cookie` と `need-authorization` が入り、`Authorization` という名前は出てこない(2026-11-17 に、本番の `/api/articles` で確かめた)。Firebase Hosting の中で、「`Authorization` ヘッダーがあるかどうか」を `need-authorization` という名前で扱っていると考えられるが、文書には書かれていない。どちらにしても、このアプリは `Cache-Control: public` を付けないので、CDN にキャッシュされることはなく、この違いは影響しない。Rails のレスポンスには `Cache-Control: max-age=0, private, must-revalidate` が付いている(2026-11-13 に、本番の `/api/articles` で確かめた)。取り次いだ後も同じであることを、仕様書 032 の AC-3 で確かめる。
+  - Firebase Hosting の CDN が、API のレスポンスをキャッシュして、ほかの人に返すおそれがある。Firebase の文書によると、Cloud Run に取り次いだリクエストのレスポンスは、初めの値では CDN にキャッシュされない。キャッシュされるのは、レスポンスの `Cache-Control` に `public` を付けたときで、`private` なら、キャッシュしてよいのはリクエストした人のブラウザだけになる。また、Firebase の文書によると、Firebase Hosting は、取り次いだレスポンスの `Vary` に `Authorization` を足すので、ID トークンが違えば、同じキャッシュは返らない。ただし、実際のレスポンスの `Vary` には `cookie` と `need-authorization` が入り、`Authorization` という名前は出てこない(2026-11-17 に、本番の `/api/articles` で確かめた)。Firebase Hosting の中で、「`Authorization` header があるかどうか」を `need-authorization` という名前で扱っていると考えられるが、文書には書かれていない。どちらにしても、このアプリは `Cache-Control: public` を付けないので、CDN にキャッシュされることはなく、この違いは影響しない。Rails のレスポンスには `Cache-Control: max-age=0, private, must-revalidate` が付いている(2026-11-13 に、本番の `/api/articles` で確かめた)。取り次いだ後も同じであることを、仕様書 032 の AC-3 で確かめる。
 
 4 は、取り次ぎの60秒の上限がなく、Firebase Hosting を通らない分だけ通り道が短い。2 は、Google Cloud だけで完結する。3 は、デプロイするものが1つで済む。1 を選ぶことで、これらの利点は捨てる。
 
@@ -40,8 +40,8 @@
 - 本番の URL は `https://knowledge-library-prod.web.app` になる。Cloud Run の URL(`run.app`)も、これまでどおり直接開ける。ブラウザの Vue は、`run.app` を使わない。
 - 今後、API のレスポンスにキャッシュの指定を付けるときは、ログインした会員ごとに中身が変わるレスポンスに `public` を付けない。付けると、Firebase Hosting の CDN が、ある会員あてのレスポンスを別の人に返すおそれがある。
 - 画面の URL(`/articles/new` など)を直接開いても、Firebase Hosting は `/index.html` を返し、Vue Router が画面を出す。`/api/**` の取り次ぎを先に書くので、API のリクエストは `/index.html` にならない。
-- Firebase Hosting は、取り次ぐリクエストから cookie を取り除く(`__session` という名前のものだけを通す)。今の Rails の API は、ログインを cookie ではなく `Authorization` ヘッダーの ID トークンで確かめるので、影響はない。今後 cookie を使うときは、この制約に合わせる。
-- Firebase Hosting を通ると、Rails が受け取るほかのヘッダー(送り主の IP など)が変わる可能性がある。今の Rails はそれを使っていないので、影響はない。どう変わるかは、確かめていない。
+- Firebase Hosting は、取り次ぐリクエストから cookie を取り除く(`__session` という名前のものだけを通す)。今の Rails の API は、ログインを cookie ではなく `Authorization` header の ID トークンで確かめるので、影響はない。今後 cookie を使うときは、この制約に合わせる。
+- Firebase Hosting を通ると、Rails が受け取るほかの header(送り主の IP など)が変わる可能性がある。今の Rails はそれを使っていないので、影響はない。どう変わるかは、確かめていない。
 - **見直すとき**:
   - 60秒を超える API(大きなファイルの処理など)を作るとき
   - 独自ドメインにするとき、または Vue と API を別のドメインに分けたくなったとき

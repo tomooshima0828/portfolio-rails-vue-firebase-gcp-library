@@ -85,7 +85,7 @@ export async function createArticle(input: {
 }): Promise<SaveArticleResult> {
   const response = await apiFetch('/api/articles', {
     method: 'POST',
-    // これがないと、Rails は本文を JSON として読まず、params.expect が 400 を返す
+    // これがないと、Rails は body を JSON として読まず、params.expect が 400 を返す
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ article: input }),
   })
@@ -107,7 +107,7 @@ export async function updateArticle(
   // id は画面のパスから取る値なので、/ や ? が入っても ID の部分に収まるようにする
   const response = await apiFetch(`/api/articles/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    // これがないと、Rails は本文を JSON として読まず、params.expect が 400 を返す
+    // これがないと、Rails は body を JSON として読まず、params.expect が 400 を返す
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ article: input }),
   })
@@ -121,9 +121,9 @@ export async function updateArticle(
   return { ok: true, article: (await response.json()) as Article }
 }
 
-// 記事を削除する。成功なら Rails は本文なしの 204 を返すので、何も返さない。失敗はエラーを投げる
+// 記事を削除する。成功なら Rails は body なしの 204 を返すので、何も返さない。失敗はエラーを投げる
 export async function deleteArticle(id: string): Promise<void> {
-  // 本文を送らないので、Content-Type は付けない
+  // body を送らないので、Content-Type は付けない
   const response = await apiFetch(`/api/articles/${encodeURIComponent(id)}`, { method: 'DELETE' })
   if (!response.ok) {
     throw new Error(`記事を削除できませんでした(${response.status})`)

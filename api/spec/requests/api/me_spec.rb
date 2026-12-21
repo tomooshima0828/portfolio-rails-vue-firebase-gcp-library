@@ -31,7 +31,7 @@ RSpec.describe "GET /api/me", type: :request do
   end
 
   shared_examples :authentication_failure do
-    it "401 と、本文に unauthorized を返し、会員を作らない" do
+    it "401 と、body に unauthorized を返し、会員を作らない" do
       expect {
         get "/api/me", headers: headers
       }.not_to change(Member, :count)
@@ -40,13 +40,13 @@ RSpec.describe "GET /api/me", type: :request do
     end
   end
 
-  context "Authorization ヘッダーがない場合" do
+  context "Authorization header がない場合" do
     let(:headers) { {} }
 
     it_behaves_like :authentication_failure
   end
 
-  context "Authorization ヘッダーが Bearer の形でない場合" do
+  context "Authorization header が Bearer の形でない場合" do
     let(:headers) { { "Authorization" => "Basic #{firebase_id_token}" } }
 
     it_behaves_like :authentication_failure

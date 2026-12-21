@@ -146,7 +146,7 @@ RSpec.describe "記事の API", type: :request do
       end
     end
 
-    context "Authorization ヘッダーがない場合" do
+    context "Authorization header がない場合" do
       let(:headers) { {} }
 
       it_behaves_like :authentication_failure
@@ -657,7 +657,7 @@ RSpec.describe "記事の API", type: :request do
       it_behaves_like :not_updated
     end
 
-    context "Authorization ヘッダーがない場合" do
+    context "Authorization header がない場合" do
       let(:headers) { {} }
 
       it_behaves_like :authentication_failure
@@ -689,7 +689,7 @@ RSpec.describe "記事の API", type: :request do
     end
 
     context "ログイン済みの会員が、自分の記事を指定した場合" do
-      it "記事を削除し、本文なしの 204 を返す" do
+      it "記事を削除し、body なしの 204 を返す" do
         expect {
           delete(path, headers:)
         }.to change(Article, :count).by(-1)
@@ -733,7 +733,7 @@ RSpec.describe "記事の API", type: :request do
       it_behaves_like :not_deleted
     end
 
-    context "Authorization ヘッダーがない場合" do
+    context "Authorization header がない場合" do
       let(:headers) { {} }
 
       it_behaves_like :authentication_failure

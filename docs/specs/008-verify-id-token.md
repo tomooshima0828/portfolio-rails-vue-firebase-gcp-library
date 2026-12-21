@@ -29,7 +29,7 @@ API が、リクエストした会員を Firebase の ID トークンで特定�
 - AC-1:有効な ID トークンを `Authorization: Bearer` で付けて `GET /api/me` を送ったとき、API は 200 と、会員の `id`・`firebase_uid` を返す
 - AC-2:初めての uid の有効なトークンが届いたとき、API は会員を作る
 - AC-3:同じ uid の有効なトークンが2回届いたとき、API は会員を新しく作らず、同じ会員を返す
-- AC-4:`Authorization` ヘッダーがない、または `Bearer` の形でない場合、API は 401 を返す
+- AC-4:`Authorization` header がない、または `Bearer` の形でない場合、API は 401 を返す
 - AC-5:署名が Firebase の公開鍵で確かめられない場合(別の鍵で署名されている、公開鍵の一覧にない `kid`、署名の方式が RS256 以外。署名なしの `none` を含む)、API は 401 を返す
 - AC-6:有効期限(`exp`)が切れている、または発行時刻(`iat`)かログイン時刻(`auth_time`)が未来の場合、API は 401 を返す
 - AC-7:宛先(`aud`)か発行元(`iss`)が、自分の Firebase プロジェクトと違う場合、API は 401 を返す
@@ -57,7 +57,7 @@ API が、リクエストした会員を Firebase の ID トークンで特定�
 9. `api/config/application.rb`:Firebase のプロジェクト ID を、環境変数 `FIREBASE_PROJECT_ID` から読む
 10. `api/config/environments/test.rb`:テストでは、プロジェクト ID を固定の値にする
 11. `api/app/lib/firebase_id_token_verifier.rb`:公開鍵を取り寄せてキャッシュし、署名と中身を確かめて、トークンの中身を返す
-12. `api/app/controllers/concerns/firebase_authenticatable.rb`:`authenticate_member!` と `current_member`。ヘッダーからトークンを取り出して検証し、会員を探すか作る。失敗したら 401 を返す
+12. `api/app/controllers/concerns/firebase_authenticatable.rb`:`authenticate_member!` と `current_member`。header からトークンを取り出して検証し、会員を探すか作る。失敗したら 401 を返す
 13. `api/app/controllers/api/me_controller.rb`:`GET /api/me`
 14. `api/config/routes.rb`:`/api/me` を足す
 15. `docs/architecture.md`:「API」と「データモデル」に書く

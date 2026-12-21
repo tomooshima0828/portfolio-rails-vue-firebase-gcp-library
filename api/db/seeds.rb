@@ -128,7 +128,7 @@ articles = [
   },
   {
     title: "Firebase の ID トークンを、サーバーで検証する",
-    body: "ログインで得た ID トークンを、API のリクエストの Authorization ヘッダーに付けて送ります。サーバーは、Google の公開鍵で署名を確かめ、有効期限や発行元も確認してから、会員として扱います。",
+    body: "ログインで得た ID トークンを、API のリクエストの Authorization header に付けて送ります。サーバーは、Google の公開鍵で署名を確かめ、有効期限や発行元も確認してから、会員として扱います。",
     tag_names: [ "backend", "firebase", "セキュリティ" ]
   },
   {

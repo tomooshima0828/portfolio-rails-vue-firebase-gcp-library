@@ -373,7 +373,7 @@ ol.plain li { margin-bottom: 6px; }
         </div>
         <div>
           <dt>max-age</dt>
-          <dd>Google が JWKS を返すときに、HTTP のレスポンスヘッダー <code>Cache-Control: max-age=秒数</code> で示す値です。「この鍵のセットは、この秒数のあいだ保存して使い回してよい」という意味です。</dd>
+          <dd>Google が JWKS を返すときに、HTTP のレスポンスの header <code>Cache-Control: max-age=秒数</code> で示す値です。「この鍵のセットは、この秒数のあいだ保存して使い回してよい」という意味です。</dd>
         </div>
       </dl>
     </section>
@@ -549,7 +549,7 @@ ol.plain li { margin-bottom: 6px; }
           <div class="body">
             <h3>Google が、公開鍵のセットを返す</h3>
             <div class="route"><span class="chip c-google">公開鍵の配布元</span>→<span class="chip c-rails">Rails API</span></div>
-            <p><span class="t-google">公開鍵の配布元</span>が、公開鍵を並べた JSON(JWKS)を返します。レスポンスヘッダーの <code>Cache-Control: max-age</code> で、保存してよい秒数も伝えます。<span class="t-rails">Rails</span> は、鍵のセットと期限をメモリに保存します。</p>
+            <p><span class="t-google">公開鍵の配布元</span>が、公開鍵を並べた JSON(JWKS)を返します。レスポンスの header の <code>Cache-Control: max-age</code> で、保存してよい秒数も伝えます。<span class="t-rails">Rails</span> は、鍵のセットと期限をメモリに保存します。</p>
             <div class="code env">
               <div class="file">JWKS の形(値は省略)</div>
 <pre>{
@@ -766,7 +766,7 @@ ol.plain li { margin-bottom: 6px; }
             <tr><td>公開鍵のセット</td><td>JWKS (JSON Web Key Set)</td><td>公開鍵を JSON で並べたもの。URL で配られる</td></tr>
             <tr><td>鍵の番号</td><td>kid (Key ID)</td><td>どの鍵で署名したかを示す、トークンのヘッダーの値</td></tr>
             <tr><td>鍵の入れ替え</td><td>Key rotation</td><td>発行者が、使う鍵を定期的に新しくすること</td></tr>
-            <tr><td>保存してよい秒数</td><td>max-age (Cache-Control)</td><td>レスポンスを保存して使い回してよい時間。HTTP のレスポンスヘッダーで伝える</td></tr>
+            <tr><td>保存してよい秒数</td><td>max-age (Cache-Control)</td><td>レスポンスを保存して使い回してよい時間。HTTP のレスポンスの header で伝える</td></tr>
             <tr><td>キャッシュ</td><td>Cache</td><td>取ってきたものを手元に保存して使い回すこと</td></tr>
             <tr><td>RS256</td><td>RSA Signature with SHA-256</td><td>秘密鍵で署名し、公開鍵で確かめる方式</td></tr>
             <tr><td>HS256</td><td>HMAC with SHA-256</td><td>同じ秘密の鍵で署名し、確かめる方式</td></tr>

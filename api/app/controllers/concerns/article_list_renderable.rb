@@ -33,7 +33,7 @@ module ArticleListRenderable
 
   # 一覧で外に出す項目。本文の全体(body)の代わりに、抜粋(excerpt)を出す
   def article_summary_json(article)
-    article.as_json(only: %i[id title member_id created_at updated_at]).merge("excerpt" => excerpt(article.body), "tag_names" => article.tag_names)
+    article.as_json(only: %i[id title member_id created_at updated_at bookmarks_count]).merge("excerpt" => excerpt(article.body), "tag_names" => article.tag_names)
   end
 
   # 本文が EXCERPT_LENGTH 文字を超えるときだけ、先頭を切り出し、続きがあることを「…」で示す

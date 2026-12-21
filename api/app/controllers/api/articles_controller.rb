@@ -85,7 +85,7 @@ module Api
 
     # API の外に出す項目。articles にカラムが増えても、ここに足さない限り外に出ない
     def article_json(article)
-      article.as_json(only: %i[id title body member_id created_at updated_at]).merge("tag_names" => article.tag_names)
+      article.as_json(only: %i[id title body member_id created_at updated_at bookmarks_count]).merge("tag_names" => article.tag_names)
     end
 
     def render_not_found

@@ -10,7 +10,8 @@ RSpec.describe "記事の API", type: :request do
       "member_id" => article.member_id,
       "created_at" => article.created_at.as_json,
       "updated_at" => article.updated_at.as_json,
-      "tag_names" => article.tag_names
+      "tag_names" => article.tag_names,
+      "bookmarks_count" => article.bookmarks_count
     }
   end
 
@@ -23,7 +24,8 @@ RSpec.describe "記事の API", type: :request do
       "member_id" => article.member_id,
       "created_at" => article.created_at.as_json,
       "updated_at" => article.updated_at.as_json,
-      "tag_names" => article.tag_names
+      "tag_names" => article.tag_names,
+      "bookmarks_count" => article.bookmarks_count
     }
   end
 
@@ -299,6 +301,18 @@ RSpec.describe "記事の API", type: :request do
       end
     end
 
+    context "ブックマークされた記事がある場合" do
+      it "記事ごとに、ブックマークの数(bookmarks_count)を返す" do
+        article = Article.create!(member:, title: "ブックマークあり", body: "本文")
+        Bookmark.create!(member:, article:)
+        Bookmark.create!(member: Member.create!(firebase_uid: "uid-2"), article:)
+
+        get "/api/articles"
+
+        expect(response.parsed_body["articles"].first["bookmarks_count"]).to eq(2)
+      end
+    end
+
     describe "タグでの絞り込み(tag)" do
       let!(:rails_old) { Article.create!(member:, title: "rails 古い", body: "本文", created_at: 2.hours.ago, tag_names: [ "rails" ]) }
       let!(:vue_only) { Article.create!(member:, title: "vue だけ", body: "本文", created_at: 90.minutes.ago, tag_names: [ "vue" ]) }
@@ -478,6 +492,16 @@ RSpec.describe "記事の API", type: :request do
         get "/api/articles/#{article.id}"
 
         expect(response.parsed_body["tag_names"]).to eq([ "rails", "vue" ])
+      end
+    end
+
+    context "ブックマークされた記事の場合" do
+      it "ブックマークの数(bookmarks_count)を含む記事を返す" do
+        Bookmark.create!(member:, article:)
+
+        get "/api/articles/#{article.id}"
+
+        expect(response.parsed_body["bookmarks_count"]).to eq(1)
       end
     end
 

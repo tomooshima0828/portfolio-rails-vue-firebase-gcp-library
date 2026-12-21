@@ -3,6 +3,8 @@ class Article < ApplicationRecord
   # 記事を削除したとき、タグとのつながりの行も削除する。タグの行(tags)は、ほかの記事でも使うので残す
   has_many :article_tags, dependent: :destroy
   has_many :tags, through: :article_tags
+  # 記事を削除したとき、その記事のブックマークの行も削除する。外部キーがあるので、残したままでは記事を削除できない
+  has_many :bookmarks, dependent: :destroy
 
   validates :title, presence: true, length: { maximum: 100 }
   validates :body, presence: true

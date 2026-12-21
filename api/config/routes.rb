@@ -7,7 +7,13 @@ Rails.application.routes.draw do
 
   namespace :api do
     get "me", to: "me#show"
-    resources :articles, only: %i[index show create update destroy]
+    resources :articles, only: %i[index show create update destroy] do
+      # ログインした会員の、この記事へのブックマーク(会員1人につき1つなので、単数形の resource)。
+      # /api/articles/:article_id/bookmark → Api::BookmarksController の show、create、destroy
+      resource :bookmark, only: %i[show create destroy]
+    end
+    # ログインした会員がブックマークした記事の一覧。/api/bookmarks → Api::BookmarksController の index
+    resources :bookmarks, only: %i[index]
   end
 
   # Defines the root path route ("/")

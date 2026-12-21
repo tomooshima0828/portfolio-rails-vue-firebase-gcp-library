@@ -3,6 +3,7 @@ import { computed, onMounted, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { deleteArticle, fetchArticle, type Article } from '@/api/articles'
+import { createBookmark, deleteBookmark, fetchBookmarked } from '@/api/bookmarks'
 import { fetchMe } from '@/api/me'
 import { useAuthStore } from '@/stores/auth'
 
@@ -19,6 +20,10 @@ const error = shallowRef<string | null>(null)
 const myMemberId = shallowRef<number | null>(null)
 // 削除に失敗したときの文
 const deleteError = shallowRef<string | null>(null)
+// ブックマーク済みか。未ログイン、または取れなかったときは null で、ブックマークのボタンを出さない
+const bookmarked = shallowRef<boolean | null>(null)
+// ブックマークの付け外しに失敗したときの文
+const bookmarkError = shallowRef<string | null>(null)
 
 // 自分の記事のときだけ、編集・削除のボタンを出す。他人の記事を守るのは API の役目で、ここは表示を決めるだけ
 const isMine = computed(
@@ -55,6 +60,36 @@ watch(
   { immediate: true },
 )
 
+// ログイン状態が変わるたびに、ブックマーク済みかを取り直す(会員の id と同じ理由で、見張り続ける)
+watch(
+  () => authStore.user,
+  async (user) => {
+    bookmarked.value = null
+    if (!user) return
+    try {
+      bookmarked.value = await fetchBookmarked(props.id)
+    } catch {
+      // 取れなければ、ボタンを出さないだけにする。記事を読むことには影響しないので、エラーは出さない
+    }
+  },
+  { immediate: true },
+)
+
+// ブックマークを付ける、または外す。数は、1を足し引きせず、API が返した数にする。
+// ほかの会員が同時に付け外しした分も合わせるため。失敗したときは、ボタンと数を変えない
+async function toggleBookmark() {
+  if (!article.value) return
+  bookmarkError.value = null
+  try {
+    const count = bookmarked.value ? await deleteBookmark(props.id) : await createBookmark(props.id)
+    bookmarked.value = !bookmarked.value
+    // article は shallowRef なので、中の1項目を書き換えても画面は変わらない。記事ごと入れ替える
+    article.value = { ...article.value, bookmarks_count: count }
+  } catch {
+    bookmarkError.value = 'ブックマークを変更できませんでした'
+  }
+}
+
 // 確認のダイアログで OK を選んだときだけ削除し、一覧画面に移る
 async function remove() {
   if (!window.confirm('この記事を削除しますか?')) return
@@ -81,6 +116,11 @@ async function remove() {
           <RouterLink :to="{ path: '/', query: { tag: name } }">{{ name }}</RouterLink>
         </li>
       </ul>
+      <p>ブックマーク {{ article.bookmarks_count }}</p>
+      <button v-if="bookmarked !== null" type="button" @click="toggleBookmark">
+        {{ bookmarked ? 'ブックマークを外す' : 'ブックマークする' }}
+      </button>
+      <p v-if="bookmarkError" role="alert">{{ bookmarkError }}</p>
       <p class="body">{{ article.body }}</p>
       <div v-if="isMine">
         <RouterLink :to="`/articles/${article.id}/edit`">編集</RouterLink>

@@ -107,6 +107,7 @@ watch(
             <RouterLink :to="{ path: '/', query: { tag: name } }">{{ name }}</RouterLink>
           </li>
         </ul>
+        <p>ブックマーク {{ article.bookmarks_count }}</p>
       </article>
       <!-- 記事を表示しているときだけ、ページの表示と「前へ」「次へ」を出す -->
       <nav v-if="articles.length > 0" class="pagination" aria-label="ページ">

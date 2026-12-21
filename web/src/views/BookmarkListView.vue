@@ -71,6 +71,8 @@ watch(
         <RouterLink v-if="meta.page < meta.total_pages" :to="bookmarksRoute(meta.page + 1)">次へ</RouterLink>
       </nav>
     </template>
+    <!-- 取れなかったときも出すので、上の v-if の外に置く(詳細画面と同じ) -->
+    <RouterLink to="/">一覧に戻る</RouterLink>
   </section>
 </template>
 

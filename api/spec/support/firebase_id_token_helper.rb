@@ -28,7 +28,21 @@ module FirebaseIdTokenHelper
       exp: now + 3600
     }.merge(claims)
 
+    return hs256_token(payload, key, kid) if algorithm == "HS256"
+
     JWT.encode(payload, key, algorithm, { kid: kid })
+  end
+
+  # HS256 のトークンを、jwt の gem を使わずに組み立てる。
+  # 新しい jwt(3.3.2 と 3.5.0 で確認)は、公開鍵を HS256 の鍵にしたトークンを作らせない(攻撃に使われる形のため)。
+  # テストでは、その形のトークンを Rails が拒むことを確かめたいので、署名を OpenSSL で直接計算する。
+  # 例:
+  #   hs256_token({ sub: "uid" }, "鍵", "kid") → "ヘッダー.本文.署名"(それぞれ Base64URL の文字列)
+  def hs256_token(payload, secret, kid)
+    header = { alg: "HS256", typ: "JWT", kid: kid }
+    signing_input = [ header, payload ].map { |part| Base64.urlsafe_encode64(part.to_json, padding: false) }.join(".")
+    signature = OpenSSL::HMAC.digest("SHA256", secret, signing_input)
+    "#{signing_input}.#{Base64.urlsafe_encode64(signature, padding: false)}"
   end
 
   # FirebaseIdTokenVerifier が Google から公開鍵を取り寄せる処理を差し替え、keys(kid => 秘密鍵)と対になる公開鍵を返させる。

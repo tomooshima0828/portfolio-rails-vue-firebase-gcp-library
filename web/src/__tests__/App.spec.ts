@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import type { User } from 'firebase/auth'
 
@@ -27,9 +27,17 @@ async function notifyAuthState(user: User | null) {
   await flushPromises()
 }
 
-// <RouterView> は、何も描かない偽物にする。差し込まれる画面は、それぞれのテストで確かめている
+// <RouterView> は、何も描かない偽物にする。差し込まれる画面は、それぞれのテストで確かめている。
+// RouterLink は、本物の router なしで描けるように、行き先(to)だけを持つ偽物にする
 function mountApp() {
-  return mount(App, { global: { plugins: [createPinia()], stubs: { RouterView: true } } })
+  return mount(App, {
+    global: { plugins: [createPinia()], stubs: { RouterView: true, RouterLink: RouterLinkStub } },
+  })
+}
+
+// ヘッダーの「ブックマーク」リンク
+function bookmarksLink(wrapper: VueWrapper) {
+  return wrapper.findAllComponents(RouterLinkStub).find((link) => link.text() === 'ブックマーク')
 }
 
 const member = { uid: 'uid-1' } as User
@@ -81,6 +89,23 @@ describe('App', () => {
 
     expect(firebaseAuth.signOut).toHaveBeenCalled()
     expect(push).toHaveBeenCalledWith('/')
+  })
+
+  it('ログイン中は、ブックマークの一覧の画面への「ブックマーク」リンクを出す', async () => {
+    const wrapper = mountApp()
+
+    await notifyAuthState(member)
+
+    expect(bookmarksLink(wrapper)?.props('to')).toBe('/bookmarks')
+  })
+
+  it('未ログインのときと、ログイン状態の確認中は、「ブックマーク」リンクを出さない', async () => {
+    const wrapper = mountApp()
+    expect(bookmarksLink(wrapper)).toBeUndefined()
+
+    await notifyAuthState(null)
+
+    expect(bookmarksLink(wrapper)).toBeUndefined()
   })
 })
 

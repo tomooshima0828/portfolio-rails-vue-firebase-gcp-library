@@ -617,7 +617,7 @@ jsonPayload: { message: "Completed 200 OK in 12ms", request_id: "3f2a9c1e-…", 
           <tr><td>ログのレベル</td><td>Rails の側の重大度の呼び方で、debug、info、warn、error、fatal があります。本番は info なので、debug のログは書かれません。私たちのコードが、Cloud Logging の重大度の名前(warn → WARNING、fatal → CRITICAL など)に置き換えます。</td><td>場面 1 の 3〜4</td></tr>
           <tr><td>例外</td><td>Ruby のプログラムの実行中に起きた失敗です。<code>raise</code> で起き、<code>rescue</code> で処理できます。</td><td>場面 2 の 1</td></tr>
           <tr><td>スタックトレース</td><td>例外が起きたとき、どのファイルの何行目からどの順に呼ばれて、どこで失敗したかを並べた一覧です。原因の場所を探す手がかりになります。</td><td>場面 2 の 3</td></tr>
-          <tr><td>リクエスト ID</td><td>Rails が、1回のリクエストごとに付ける ID です。リクエストのヘッダー <code>X-Request-Id</code> があればその値を使い、なければ Rails が作ります。同じリクエストの間に書いたログには、同じ ID が入ります。</td><td>場面 1 の 2〜4</td></tr>
+          <tr><td>リクエスト ID</td><td>Rails が、1回のリクエストごとに付ける ID です。リクエストの header <code>X-Request-Id</code> があればその値を使い、なければ Rails が作ります。同じリクエストの間に書いたログには、同じ ID が入ります。</td><td>場面 1 の 2〜4</td></tr>
           <tr><td>gem</td><td>Ruby のライブラリの配布の単位です。<code>Gemfile</code> に書いて入れます。Issue #34 では、新しい gem を足しません。</td><td>―</td></tr>
         </tbody>
       </table>

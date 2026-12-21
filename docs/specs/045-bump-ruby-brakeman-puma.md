@@ -22,7 +22,7 @@ Brakeman は、Rails のコードを実行せずに読み、SQL インジェク�
 |---|---|---|
 | Ruby の7件 | 正規表現のエンジンと、文字列の大文字・小文字の変換に、メモリを壊す不具合がある。細工した文字列や正規表現で、遠隔からのコード実行(RCE)が起こりうる。一部は、実証のコードがある([Ruby の告知](https://www.ruby-lang.org/en/news/2026/11/18/multiple-vulnerabilities-in-regexp-and-string/)) | ありうる。Rails は、受け取ったリクエストの文字列に、正規表現や大文字・小文字の変換を使う |
 | puma GHSA-4v6q-hvv7-49h9 | SSL の接続で、メモリを使い果たすことがある | ほぼない。本番では HTTPS の処理を Cloud Run が行い、puma は SSL を扱わない |
-| puma GHSA-rhww-p99c-hgj9 | JRuby の HTTP パーサーで、リクエストのヘッダーがパスとクエリを書き換えられる | ない。このアプリは JRuby ではない |
+| puma GHSA-rhww-p99c-hgj9 | JRuby の HTTP パーサーで、リクエストの header がパスとクエリを書き換えられる | ない。このアプリは JRuby ではない |
 
 ## やること
 

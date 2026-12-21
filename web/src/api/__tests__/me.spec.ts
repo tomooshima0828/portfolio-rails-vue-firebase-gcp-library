@@ -6,7 +6,7 @@ import { fetchMe } from '../me'
 // apiFetch を偽物に差し替える。ID トークンを付ける処理は client.spec.ts で確かめている
 vi.mock('@/api/client', () => ({ apiFetch: vi.fn() }))
 
-// 「Rails が、ステータス status と本文 body のレスポンスを返した」場面を作る。
+// 「Rails が、status と body のレスポンスを返した」場面を作る。
 // 偽物の apiFetch が、呼ばれたときにこのレスポンスを返すようにする。
 // 作るのはレスポンスだけで、Rails の処理(ID トークンの確認、会員を探すこと)は動かない。
 // fetchMe から見えるのはレスポンスだけなので、これで足りる。Rails の処理は me_spec.rb(RSpec)で確認している

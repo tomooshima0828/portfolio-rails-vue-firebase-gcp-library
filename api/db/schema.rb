@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_15_063543) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_20_114612) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -29,7 +29,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_063543) do
     t.text "body", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "bookmarks_count", default: 0, null: false
     t.index ["member_id"], name: "index_articles_on_member_id"
+  end
+
+  create_table "bookmarks", force: :cascade do |t|
+    t.bigint "member_id", null: false
+    t.bigint "article_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["article_id"], name: "index_bookmarks_on_article_id"
+    t.index ["member_id", "article_id"], name: "index_bookmarks_on_member_id_and_article_id", unique: true
   end
 
   create_table "members", force: :cascade do |t|
@@ -49,4 +59,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_15_063543) do
   add_foreign_key "article_tags", "articles"
   add_foreign_key "article_tags", "tags"
   add_foreign_key "articles", "members"
+  add_foreign_key "bookmarks", "articles"
+  add_foreign_key "bookmarks", "members"
 end

@@ -34,7 +34,7 @@ API(編集)
 
 API(削除)
 
-- AC-6:ログインした会員が、自分の記事に `DELETE /api/articles/:id` を送ったとき、API は記事を削除し、204 を返す(本文なし)
+- AC-6:ログインした会員が、自分の記事に `DELETE /api/articles/:id` を送ったとき、API は記事を削除し、204 を返す(body なし)
 - AC-7:ログインした会員が、他人の記事に `DELETE` を送った場合、API は記事を削除せず、404 と `{ "error": "not_found" }` を返す
 - AC-8:指定した ID の記事がない場合、`DELETE` は 404 と `{ "error": "not_found" }` を返す
 - AC-9:ID トークンがない、または確認できない場合、`DELETE` は記事を削除せず、401 と `{ "error": "unauthorized" }` を返す
@@ -109,7 +109,7 @@ API を呼ぶ関数
 
 `PATCH /api/articles/:id`
 
-- リクエスト:`Authorization: Bearer <Firebase の ID トークン>` が必要。本文は `POST /api/articles` と同じ形
+- リクエスト:`Authorization: Bearer <Firebase の ID トークン>` が必要。body は `POST /api/articles` と同じ形
 
   ```json
   { "article": { "title": "Rails の N+1 を見つける(改訂)", "body": "Bullet を入れて…" } }
@@ -120,8 +120,8 @@ API を呼ぶ関数
 
 `DELETE /api/articles/:id`
 
-- リクエスト:`Authorization: Bearer <Firebase の ID トークン>` が必要。本文はなし
-- 成功:204(本文なし)
+- リクエスト:`Authorization: Bearer <Firebase の ID トークン>` が必要。body はなし
+- 成功:204(body なし)
 - 失敗:404(記事がない、または他人の記事)、401(ID トークンがない、または確認できない)
 
 画面

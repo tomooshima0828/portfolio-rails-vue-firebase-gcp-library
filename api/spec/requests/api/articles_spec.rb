@@ -10,7 +10,8 @@ RSpec.describe "記事の API", type: :request do
       "member_id" => article.member_id,
       "created_at" => article.created_at.as_json,
       "updated_at" => article.updated_at.as_json,
-      "tag_names" => article.tag_names
+      "tag_names" => article.tag_names,
+      "bookmarks_count" => article.bookmarks_count
     }
   end
 
@@ -23,7 +24,8 @@ RSpec.describe "記事の API", type: :request do
       "member_id" => article.member_id,
       "created_at" => article.created_at.as_json,
       "updated_at" => article.updated_at.as_json,
-      "tag_names" => article.tag_names
+      "tag_names" => article.tag_names,
+      "bookmarks_count" => article.bookmarks_count
     }
   end
 
@@ -144,7 +146,7 @@ RSpec.describe "記事の API", type: :request do
       end
     end
 
-    context "Authorization ヘッダーがない場合" do
+    context "Authorization header がない場合" do
       let(:headers) { {} }
 
       it_behaves_like :authentication_failure
@@ -296,6 +298,18 @@ RSpec.describe "記事の API", type: :request do
 
         expect(response.parsed_body["articles"]).to eq([ article_summary_json(article) ])
         expect(response.parsed_body["articles"].first["tag_names"]).to eq([ "rails", "vue" ])
+      end
+    end
+
+    context "ブックマークされた記事がある場合" do
+      it "記事ごとに、ブックマークの数(bookmarks_count)を返す" do
+        article = Article.create!(member:, title: "ブックマークあり", body: "本文")
+        Bookmark.create!(member:, article:)
+        Bookmark.create!(member: Member.create!(firebase_uid: "uid-2"), article:)
+
+        get "/api/articles"
+
+        expect(response.parsed_body["articles"].first["bookmarks_count"]).to eq(2)
       end
     end
 
@@ -481,6 +495,16 @@ RSpec.describe "記事の API", type: :request do
       end
     end
 
+    context "ブックマークされた記事の場合" do
+      it "ブックマークの数(bookmarks_count)を含む記事を返す" do
+        Bookmark.create!(member:, article:)
+
+        get "/api/articles/#{article.id}"
+
+        expect(response.parsed_body["bookmarks_count"]).to eq(1)
+      end
+    end
+
     it "ログインしていなくても、200 を返す" do
       get "/api/articles/#{article.id}"
 
@@ -633,7 +657,7 @@ RSpec.describe "記事の API", type: :request do
       it_behaves_like :not_updated
     end
 
-    context "Authorization ヘッダーがない場合" do
+    context "Authorization header がない場合" do
       let(:headers) { {} }
 
       it_behaves_like :authentication_failure
@@ -665,7 +689,7 @@ RSpec.describe "記事の API", type: :request do
     end
 
     context "ログイン済みの会員が、自分の記事を指定した場合" do
-      it "記事を削除し、本文なしの 204 を返す" do
+      it "記事を削除し、body なしの 204 を返す" do
         expect {
           delete(path, headers:)
         }.to change(Article, :count).by(-1)
@@ -709,7 +733,7 @@ RSpec.describe "記事の API", type: :request do
       it_behaves_like :not_deleted
     end
 
-    context "Authorization ヘッダーがない場合" do
+    context "Authorization header がない場合" do
       let(:headers) { {} }
 
       it_behaves_like :authentication_failure

@@ -185,7 +185,7 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
         <span class="tag a">A</span>
         <h3>concern</h3>
         <p class="where">authenticate_member! の 9〜10行目</p>
-        <p><strong>ヘッダーの形</strong>を見る。<code>Authorization: Bearer …</code> の形でなければ断る。</p>
+        <p><strong>header の形</strong>を見る。<code>Authorization: Bearer …</code> の形でなければ断る。</p>
         <p>断るときは<strong>例外を使わず</strong>、その場で 401 を返して <code>return</code> する。</p>
       </div>
       <div class="place b">
@@ -235,7 +235,7 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
           <line x1="236" y1="46" x2="236" y2="68" class="ln-call" marker-end="url(#m-call)"/>
           <text x="246" y="60" class="s">リクエスト</text>
           <rect x="156" y="70" width="160" height="44" rx="7" class="bx-a"/>
-          <text x="236" y="89" text-anchor="middle"><tspan class="t-a">A</tspan> ヘッダーの形</text>
+          <text x="236" y="89" text-anchor="middle"><tspan class="t-a">A</tspan> header の形</text>
           <text x="236" y="106" text-anchor="middle" class="m">9〜10行目</text>
 
           <!-- A ✗ → 401 -->
@@ -315,7 +315,7 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
 
     <h3><span class="tag a">A</span> で断る道:例外を使わない</h3>
     <ol class="flow">
-      <li><strong>concern</strong> が、ヘッダーからトークンを取り出せなかった(<code>token</code> が <code>nil</code>)</li>
+      <li><strong>concern</strong> が、header からトークンを取り出せなかった(<code>token</code> が <code>nil</code>)</li>
       <li><strong>concern</strong> が、<code>render_unauthorized</code> で 401 の返事を作り、<code>return</code> でメソッドを抜ける</li>
     </ol>
     <p>verify! を呼ぶ前なので、例外は登場しません。</p>
@@ -343,7 +343,7 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
       <table>
         <thead><tr><th>場所</th><th>だめなところ</th><th>最初に投げられる例外</th><th>結果</th><th>テスト(me_spec.rb)</th></tr></thead>
         <tbody>
-          <tr><td><span class="tag a">A</span></td><td>Authorization ヘッダーがない</td><td>なし(その場で返す)</td><td><span class="res ng">401</span></td><td>ヘッダーがない場合</td></tr>
+          <tr><td><span class="tag a">A</span></td><td>Authorization header がない</td><td>なし(その場で返す)</td><td><span class="res ng">401</span></td><td>header がない場合</td></tr>
           <tr><td><span class="tag a">A</span></td><td>Bearer の形でない</td><td>なし(その場で返す)</td><td><span class="res ng">401</span></td><td>Bearer の形でない場合</td></tr>
           <tr><td><span class="tag b">B</span></td><td>別の鍵で署名されている</td><td><code>JWT::VerificationError</code></td><td><span class="res ng">401</span></td><td>別の鍵で署名されている場合</td></tr>
           <tr><td><span class="tag b">B</span></td><td>公開鍵の一覧にない kid(key ID、鍵の番号)</td><td><code>JWT::SignatureError</code></td><td><span class="res ng">401</span></td><td>一覧にない kid の場合</td></tr>
@@ -398,8 +398,8 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
     <ul>
       <li><strong>concern は <code>InvalidToken</code> だけを知っていればよい</strong>:jwt gem の例外の種類は10以上あります。それを concern が全部知っていると、あとでライブラリを替えたときに concern まで直すことになります。verify! の中で <code>InvalidToken</code> にそろえているので、concern は jwt gem のことを知らずに済みます。</li>
       <li><strong>C を verify! に置く理由</strong>:sub(subject、uid)と auth_time(authentication time、ログインした時刻)は、jwt gem が確かめてくれない項目です。でも Firebase の公式の手順では確かめることになっています。「Firebase のトークンとして正しいか」を確かめるのは verify! の役目なので、jwt gem のあとに verify! が自分で確かめます。</li>
-      <li><strong>A だけ例外を使わない理由</strong>:ヘッダーの形を見るのは concern 自身で、呼び出した先から結果を受け取る必要がありません。その場で返事を作って抜ければ済みます。</li>
-      <li><strong>本文はいつも同じ</strong>:どこで断っても、返事の本文は <code>{ "error": "unauthorized" }</code> です。偽物を作ろうとする人に、どの確認で落ちたかの手がかりを与えないためです。理由(<code>e.message</code>)は Rails のログにだけ残します。</li>
+      <li><strong>A だけ例外を使わない理由</strong>:header の形を見るのは concern 自身で、呼び出した先から結果を受け取る必要がありません。その場で返事を作って抜ければ済みます。</li>
+      <li><strong>body はいつも同じ</strong>:どこで断っても、返事の body は <code>{ "error": "unauthorized" }</code> です。偽物を作ろうとする人に、どの確認で落ちたかの手がかりを与えないためです。理由(<code>e.message</code>)は Rails のログにだけ残します。</li>
     </ul>
   </section>
 
@@ -414,7 +414,7 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
 
   <section id="terms">
     <h2><span class="num">7</span>用語</h2>
-    <p>トークンの中の項目の名前は、JWT の標準(RFC 7519)が決めた英語の略です。トークンはリクエストのたびにヘッダーに載せて送るので、名前を短くしてトークンを小さくしています。</p>
+    <p>トークンの中の項目の名前は、JWT の標準(RFC 7519)が決めた英語の略です。トークンはリクエストのたびに header に載せて送るので、名前を短くしてトークンを小さくしています。</p>
     <h3>トークンの header の項目</h3>
     <div class="tablewrap">
       <table>

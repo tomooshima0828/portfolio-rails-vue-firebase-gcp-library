@@ -70,7 +70,7 @@ Issue: #10
   { "errors": { "title": ["can't be blank"] } }
   ```
 
-- 失敗:400(記事の項目が1つもない)。本文は Rails の決まった形のまま
+- 失敗:400(記事の項目が1つもない)。body は Rails の決まった形のまま
 - 失敗:401。`{ "error": "unauthorized" }`(#8 と同じ)
 
 `GET /api/articles`
@@ -104,4 +104,4 @@ Issue: #10
 - **平らな形(`{ "title": ..., "body": ... }`)も受け付ける**。Rails の wrap_parameters が、デフォルトで有効なため。この仕組みは、`article` のない JSON が届いたとき、`Article` のカラム名に合うキー(`title`、`body` など)を拾って、`article` の下に入れ直す。止める設定(`wrap_parameters false`)は書かない。記事の項目が1つもない場合(`{}` など)は、`article` が空になり、Rails が 400 を返す(AC-4)
 - **返す項目は、コントローラーで1つずつ書き出す**(`as_json(only: ...)`)。今後 `articles` にカラムが増えても、勝手に API の外へ出ないようにするため。書き出すのは2か所だけなので、jbuilder やシリアライザの gem は入れない
 - **422 は `:unprocessable_content` で返す**。Rails 8.1 が使う rack 3.2 では、`:unprocessable_entity` は古い名前になっている
-- **401 の確かめは2つの場合に絞る**。トークンの細かい検証は、#8 の `GET /api/me` の request spec で確かめ済みのため。この Issue では、ヘッダーがない場合と、確かめられないトークンの場合に、401 を返し記事を保存しないことだけを確かめる
+- **401 の確かめは2つの場合に絞る**。トークンの細かい検証は、#8 の `GET /api/me` の request spec で確かめ済みのため。この Issue では、header がない場合と、確かめられないトークンの場合に、401 を返し記事を保存しないことだけを確かめる

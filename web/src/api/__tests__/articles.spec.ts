@@ -36,12 +36,12 @@ const articleSummary = {
 // 一覧の API が、記事と一緒に返すページの情報
 const meta = { page: 2, per_page: 20, total_count: 21, total_pages: 2 }
 
-// 「Rails が、ステータス status と本文 body のレスポンスを返した」場面を作る。
+// 「Rails が、status と body のレスポンスを返した」場面を作る。
 // 偽物の apiFetch が、呼ばれたときにこのレスポンスを返すようにする。
 // 作るのはレスポンスだけで、Rails の処理(ID トークンの確認、記事を探すこと)は動かない。
 // 記事の API を呼ぶ関数から見えるのはレスポンスだけなので、これで足りる。Rails の処理は articles_spec.rb(RSpec)で確認している
 function respond(body: unknown, status: number) {
-  // 204 のように本文を持てないステータスのため、body が null なら本文なしにする
+  // 204 のように body を持てないステータスのため、body が null なら body なしにする
   const text = body === null ? null : JSON.stringify(body)
   vi.mocked(apiFetch).mockResolvedValue(new Response(text, { status }))
 }

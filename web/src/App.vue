@@ -32,7 +32,10 @@ async function signOut() {
     <p v-if="isDevelopment" class="env-label">Development</p>
     <!-- ログイン状態の確認が終わるまでは、ボタンを出さない -->
     <template v-if="authStore.authStateReady">
-      <button v-if="authStore.user" type="button" @click="signOut">ログアウト</button>
+      <template v-if="authStore.user">
+        <RouterLink to="/bookmarks">ブックマーク</RouterLink>
+        <button type="button" @click="signOut">ログアウト</button>
+      </template>
       <button v-else type="button" @click="signIn">Google でログイン</button>
     </template>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -46,5 +49,13 @@ async function signOut() {
 /* ローカルの画面だと一目で分かるように、目立つ色にする */
 .env-label {
   background: yellow;
+}
+
+/* 今開いている画面へのリンクを、太字にし、下線と、ホバーしたときの指の形のカーソルをなくす。
+   class は、URL が行き先と一致したときに RouterLink が自動で付ける */
+.router-link-exact-active {
+  font-weight: bold;
+  text-decoration: none;
+  cursor: default;
 }
 </style>

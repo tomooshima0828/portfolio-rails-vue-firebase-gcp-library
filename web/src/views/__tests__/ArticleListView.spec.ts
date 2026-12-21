@@ -34,6 +34,7 @@ const articles: ArticleSummary[] = [
     created_at: '2026-11-07T10:00:00.000Z',
     updated_at: '2026-11-07T10:00:00.000Z',
     tag_names: [],
+    bookmarks_count: 0,
   },
   {
     id: 1,
@@ -43,6 +44,7 @@ const articles: ArticleSummary[] = [
     created_at: '2026-11-06T10:00:00.000Z',
     updated_at: '2026-11-06T10:00:00.000Z',
     tag_names: [],
+    bookmarks_count: 0,
   },
 ]
 
@@ -107,6 +109,20 @@ describe('ArticleListView', () => {
     // Rails は UTC で返す。画面は日本時間で出す
     expect(items[0]!.text()).toContain('2026/11/7 19:00:00')
     expect(items[1]!.text()).toContain('古い記事')
+  })
+
+  // 記事ごとに違う数にし、ほかの記事の数を表示する誤りを見つける
+  it('記事ごとに、ブックマークの数を「ブックマーク 3」のように表示する', async () => {
+    respond([
+      { ...articles[0]!, bookmarks_count: 3 },
+      { ...articles[1]!, bookmarks_count: 0 },
+    ])
+
+    const wrapper = await mountView()
+
+    const items = wrapper.findAll('article')
+    expect(items[0]!.text()).toContain('ブックマーク 3')
+    expect(items[1]!.text()).toContain('ブックマーク 0')
   })
 
   it('記事のタイトルを、その記事の詳細画面へのリンクにする', async () => {

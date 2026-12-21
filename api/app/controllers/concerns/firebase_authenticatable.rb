@@ -7,7 +7,7 @@ module FirebaseAuthenticatable
 
   def authenticate_member!
     token = request.authorization.to_s[/\ABearer (.+)\z/, 1]
-    return render_unauthorized("Authorization ヘッダーが Bearer の形ではありません") if token.nil?
+    return render_unauthorized("Authorization header が Bearer の形ではありません") if token.nil?
 
     payload = FirebaseIdTokenVerifier.new.verify!(token)
     @current_member = Member.create_or_find_by!(firebase_uid: payload["sub"])

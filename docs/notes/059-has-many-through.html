@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>has_many :through と source:ブックマークした記事を、会員からたどる</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=JetBrains+Mono:wght@400&family=Zen+Kaku+Gothic+New:wght@700&display=swap">
+<style>
+/* 学習ノート(layered-tech-explanation スキルのひな形をもとに、暗い表示に固定)。
+   色の割り当て:a1=members(会員)、a2=私たちが書くコード(member.rb)と「今ここ」、a3=bookmarks、a4=articles(記事)、a6=Rails(Active Record) */
+:root {
+  --bg: #0d0f13;
+  --surface: #171a21;
+  --band: #13161c;
+  --ink: #e8eaed;
+  --strong: #ffffff;
+  --muted: #b4bcc8;
+  --line: #2c323d;
+  --accent: #60a5fa;
+  --code-bg: #12151b;
+  --hl: #3a2f0f;
+  --a1: #60a5fa;  --a1-soft: #0f1b2d;
+  --a2: #fbbf24;  --a2-soft: #2a2110;
+  --a3: #4ade80;  --a3-soft: #0f2418;
+  --a4: #f472b6;  --a4-soft: #2b1122;
+  --a6: #f87171;  --a6-soft: #2a1215;
+  --font-display: "Zen Kaku Gothic New", "Hiragino Sans", "Yu Gothic", sans-serif;
+  --font-body: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", "Meiryo", sans-serif;
+  --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 1.85;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 72px;
+}
+main { max-width: 860px; margin: 0 auto; }
+a { color: var(--accent); }
+strong { color: var(--strong); }
+code { font-family: var(--font-mono); font-size: .88em; background: var(--code-bg); padding: .1em .35em; border-radius: 4px; color: var(--strong); }
+p { margin: 0 0 14px; }
+
+header.top { padding-top: 56px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: .04em; margin: 0 0 12px; }
+h1 { font-family: var(--font-display); font-weight: 700; font-size: clamp(26px, 4.6vw, 36px); line-height: 1.35; margin: 0 0 20px; color: var(--strong); text-wrap: balance; }
+.lead { font-size: 17px; }
+.answer { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 20px 0 0; }
+.answer p { margin: 0; }
+.answer ul, .answer ol { margin: 6px 0 0; padding-left: 1.2em; display: grid; gap: 2px; }
+.answer + .answer { margin-top: 12px; }
+
+h1, h2, h3 { word-break: keep-all; overflow-wrap: anywhere; }
+section { padding-top: 52px; }
+h2 { font-family: var(--font-display); font-weight: 700; font-size: 24px; line-height: 1.4; margin: 0 0 16px; color: var(--strong); text-wrap: balance; display: flex; gap: 12px; align-items: baseline; }
+h2 .num { font-family: var(--font-mono); font-size: 20px; font-weight: 700; color: var(--a2); }
+h3 { font-family: var(--font-display); font-weight: 700; font-size: 16px; margin: 26px 0 6px; line-height: 1.5; color: var(--strong); }
+h3 .sub { font-family: var(--font-body); font-weight: 400; font-size: 13.5px; color: var(--muted); margin-left: 8px; }
+
+.t-a1 { color: var(--a1); font-weight: 700; }
+.t-a2 { color: var(--a2); font-weight: 700; }
+.t-a3 { color: var(--a3); font-weight: 700; }
+.t-a4 { color: var(--a4); font-weight: 700; }
+.t-a6 { color: var(--a6); font-weight: 700; }
+.ok { color: var(--strong); font-weight: 700; }
+.ng { color: var(--a6); font-weight: 700; }
+
+figure { margin: 18px 0 8px; }
+.figbox { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; overflow-x: auto; }
+.figbox svg { display: block; width: 100%; height: auto; }
+.figbox svg.wide { min-width: 720px; }
+figcaption { font-size: 13.5px; color: var(--muted); margin: 8px 2px 0; line-height: 1.7; }
+
+svg text { font-family: var(--font-body); fill: var(--ink); font-size: 13px; }
+svg .s { font-size: 11.5px; fill: var(--muted); }
+svg .a { font-size: 13px; font-weight: 700; }
+svg .m { font-family: var(--font-mono); font-size: 11.5px; fill: var(--muted); }
+svg .mc { font-family: var(--font-mono); font-size: 13px; }
+svg .b { font-weight: 700; fill: var(--strong); }
+svg .f-a1 { fill: var(--a1); }
+svg .f-a2 { fill: var(--a2); }
+svg .f-a3 { fill: var(--a3); }
+svg .f-a4 { fill: var(--a4); }
+svg .bx-a1 { fill: var(--a1-soft); stroke: var(--a1); stroke-width: 1.5; }
+svg .bx-a2 { fill: var(--a2-soft); stroke: var(--a2); stroke-width: 1.5; }
+svg .bx-a3 { fill: var(--a3-soft); stroke: var(--a3); stroke-width: 1.5; }
+svg .bx-a4 { fill: var(--a4-soft); stroke: var(--a4); stroke-width: 1.5; }
+svg .row-on { fill: var(--hl); stroke: var(--a2); stroke-width: 1; }
+svg .row-alt { fill: var(--band); stroke: var(--muted); stroke-width: 1; }
+svg .dim { opacity: .3; }
+svg .rule { stroke: var(--line); stroke-width: 1; }
+svg .ln { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+svg .ln-a2 { stroke: var(--a2); stroke-width: 2; fill: none; }
+svg .ln-a3 { stroke: var(--a3); stroke-width: 1.6; fill: none; }
+svg .ln-a4 { stroke: var(--a4); stroke-width: 1.6; fill: none; }
+svg .ln-mu { stroke: var(--muted); stroke-width: 1.8; fill: none; }
+svg .dash { stroke-dasharray: 6 4; }
+svg .mk-a2 { fill: var(--a2); }
+svg .mk-mu { fill: var(--muted); }
+svg .ring { fill: var(--surface); stroke: var(--muted); stroke-width: 1.5; }
+
+.note { border-left: 3px solid var(--accent); background: var(--surface); padding: 10px 14px; border-radius: 0 8px 8px 0; font-size: 14.5px; line-height: 1.75; margin: 12px 0 16px; }
+.note p:last-child { margin-bottom: 0; }
+.note.here { border-left-color: var(--a2); }
+.note.warn { border-left-color: var(--a6); }
+
+.tablewrap { overflow-x: auto; margin: 8px 0 16px; }
+table { border-collapse: collapse; width: 100%; font-size: 14.5px; line-height: 1.6; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+th { font-family: var(--font-display); font-size: 13px; color: var(--muted); font-weight: 700; letter-spacing: .02em; }
+tr.now td, td.now, th.now { background: var(--a2-soft); }
+tr.off td { opacity: .45; }
+td.n, th.n { white-space: nowrap; }
+
+pre { background: var(--code-bg); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; overflow-x: auto; font-family: var(--font-mono); font-size: 13px; line-height: 1.7; margin: 8px 0 16px; color: var(--ink); }
+pre code { background: none; padding: 0; font-size: inherit; color: inherit; }
+pre .c { color: var(--muted); }
+pre .k { color: var(--a2); }
+pre .d { opacity: .35; }
+code, pre { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+
+ol.check { padding-left: 1.4em; display: grid; gap: 8px; }
+ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
+
+@media (max-width: 640px) {
+  h2 { font-size: 21px; }
+  h2 .num { font-size: 18px; }
+}
+</style>
+</head>
+<body>
+
+<main>
+  <header class="top">
+    <p class="eyebrow">Issue #59 · 学習メモ</p>
+    <h1>has_many :through と source:ブックマークした記事を、会員からたどる</h1>
+    <p class="lead">Issue #59 で <code>api/app/models/member.rb</code> に書いた次の1行を、表と図で、1つずつ分解して読みます。</p>
+<pre><code><span class="k">has_many :bookmarked_articles, through: :bookmarks, source: :article</span></code></pre>
+    <h3>この1行で取得できるもの<span class="sub">会員A の場合</span></h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>コード</th><th class="t-a4">articles.id</th><th class="t-a4">title</th><th>Rails での形</th></tr></thead>
+        <tbody>
+          <tr class="now"><td class="n" rowspan="2"><code>会員A.bookmarked_articles</code></td><td>10</td><td>N+1 の記事</td><td rowspan="2"><code>Article</code> のオブジェクト2件</td></tr>
+          <tr class="now"><td>25</td><td>let の記事</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note here"><p><code>bookmarked_articles</code> という名前は、私たちが付けた名前で、命名自体は何でもよい(Rails の命名規則ではない)。名前を変えると、呼び出し方が変わるだけ(<code>has_many :xxxxxx</code> なら <code>会員A.xxxxxx</code>)。ただし、すでにある <code>articles</code> は使えない(4章)。</p></div>
+    <div class="note"><p><strong>関連(アソシエーション)</strong>:モデルどうしのつながりを、Rails に教える書き方です(<code>has_many</code>、<code>belongs_to</code> など)。関連を書くと、Rails が、つながった表を読む SQL を組み立てます。</p></div>
+    <div class="answer">
+      <p><strong>要点</strong></p>
+      <ol>
+        <li>会員がブックマークした記事は、<code>bookmarks</code> の表を経由しないと、たどれない。</li>
+        <li><code>through: :bookmarks</code> は「<code>bookmarks</code> を経由する」、<code>source: :article</code> は「経由した先で、<code>Bookmark</code> の <code>article</code> をたどる」。</li>
+        <li><code>bookmarked_articles</code> は、私たちが自由に付けた名前(Rails の命名規則ではない)。名前から関連を推測できないので、<code>source: :article</code> で指定する。</li>
+      </ol>
+    </div>
+    <div class="answer">
+      <p>このページで分かること</p>
+      <ul>
+        <li>何を取りたいのか(0章)と、3つの表の ERD と中身(1章)</li>
+        <li><code>has_many :bookmarks</code>、<code>through:</code>、<code>source:</code> が、それぞれ何をするか(2〜4章)</li>
+        <li>1行全体と、Rails Tutorial の <code>following</code> との対応(5章)</li>
+      </ul>
+    </div>
+  </header>
+
+  <section id="start">
+    <h2><span class="num">0</span>出発点:何を取りたいのか</h2>
+    <div class="tablewrap">
+      <table>
+        <tbody>
+          <tr><th class="n">使う場所</th><td>ブックマークの一覧の API(<code>GET /api/bookmarks</code>)。ログインした会員がブックマークした記事を返す</td></tr>
+          <tr><th class="n">例</th><td><span class="t-a1">会員A</span> が、<span class="t-a4">記事 10</span> と <span class="t-a4">記事 25</span> をブックマークしている(このページの最後まで、この例を使う)</td></tr>
+          <tr class="now"><th class="n">ゴール</th><td><code>会員A.bookmarked_articles</code> と書くと、<span class="t-a4">記事 10</span> と <span class="t-a4">記事 25</span> が取れる</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="tables">
+    <h2><span class="num">1</span>ステップ1:3つの表</h2>
+    <h3>ERD<span class="sub">表の形とつながり。tags と article_tags は、この話に関係しないので省く(全体は <a href="erd.md">erd.md</a>)</span></h3>
+    <figure>
+      <div class="figbox">
+        <svg class="wide" viewBox="0 0 820 228" role="img" aria-label="members、bookmarks、articles の ERD。members と bookmarks、articles と bookmarks、members と articles が、それぞれ1対0件以上でつながる">
+          <rect x="16" y="20" width="150" height="96" rx="8" class="bx-a1"/>
+          <text x="91" y="44" text-anchor="middle" class="b">members</text>
+          <line x1="16" y1="56" x2="166" y2="56" class="rule"/>
+          <text x="30" y="80" class="mc">id</text>
+          <text x="154" y="80" text-anchor="end" class="s">PK</text>
+          <text x="30" y="104" class="mc">firebase_uid</text>
+          <text x="154" y="104" text-anchor="end" class="s">UK</text>
+
+          <rect x="262" y="20" width="230" height="120" rx="8" class="bx-a3"/>
+          <text x="377" y="44" text-anchor="middle" class="b">bookmarks</text>
+          <line x1="262" y1="56" x2="492" y2="56" class="rule"/>
+          <text x="276" y="80" class="mc">id</text>
+          <text x="480" y="80" text-anchor="end" class="s">PK</text>
+          <text x="276" y="104" class="mc f-a1">member_id</text>
+          <text x="480" y="104" text-anchor="end" class="s">FK → members</text>
+          <text x="276" y="128" class="mc f-a4">article_id</text>
+          <text x="480" y="128" text-anchor="end" class="s">FK → articles</text>
+
+          <rect x="590" y="20" width="214" height="168" rx="8" class="bx-a4"/>
+          <text x="697" y="44" text-anchor="middle" class="b">articles</text>
+          <line x1="590" y1="56" x2="804" y2="56" class="rule"/>
+          <text x="604" y="80" class="mc">id</text>
+          <text x="792" y="80" text-anchor="end" class="s">PK</text>
+          <text x="604" y="104" class="mc f-a1">member_id</text>
+          <text x="792" y="104" text-anchor="end" class="s">FK → members</text>
+          <text x="604" y="128" class="mc">title</text>
+          <text x="604" y="152" class="mc">body</text>
+          <text x="604" y="176" class="mc">bookmarks_count</text>
+
+          <line x1="166" y1="86" x2="241" y2="86" class="ln"/>
+          <line x1="174" y1="80" x2="174" y2="92" class="ln"/>
+          <line x1="180" y1="80" x2="180" y2="92" class="ln"/>
+          <circle cx="245" cy="86" r="4" class="ring"/>
+          <line x1="250" y1="86" x2="262" y2="80" class="ln"/>
+          <line x1="250" y1="86" x2="262" y2="86" class="ln"/>
+          <line x1="250" y1="86" x2="262" y2="92" class="ln"/>
+          <text x="210" y="74" text-anchor="middle" class="s">する</text>
+
+          <line x1="590" y1="86" x2="513" y2="86" class="ln"/>
+          <line x1="582" y1="80" x2="582" y2="92" class="ln"/>
+          <line x1="576" y1="80" x2="576" y2="92" class="ln"/>
+          <circle cx="509" cy="86" r="4" class="ring"/>
+          <line x1="504" y1="86" x2="492" y2="80" class="ln"/>
+          <line x1="504" y1="86" x2="492" y2="86" class="ln"/>
+          <line x1="504" y1="86" x2="492" y2="92" class="ln"/>
+          <text x="546" y="74" text-anchor="middle" class="s">される</text>
+
+          <path d="M91 116 V214 H697 V209" class="ln"/>
+          <line x1="85" y1="124" x2="97" y2="124" class="ln"/>
+          <line x1="85" y1="130" x2="97" y2="130" class="ln"/>
+          <circle cx="697" cy="205" r="4" class="ring"/>
+          <line x1="697" y1="200" x2="691" y2="188" class="ln"/>
+          <line x1="697" y1="200" x2="697" y2="188" class="ln"/>
+          <line x1="697" y1="200" x2="703" y2="188" class="ln"/>
+          <text x="394" y="206" text-anchor="middle" class="s">書く</text>
+        </svg>
+      </div>
+      <figcaption>図1-1:<code>PK</code> は主キー、<code>FK</code> は外部キー(ほかの表の <code>id</code> を指す)、<code>UK</code> は一意。線の端の <code>||</code> は「ちょうど1つ」、<code>o</code> と三つ又は「0件以上」。<code>created_at</code> と <code>updated_at</code> は省きます。</figcaption>
+    </figure>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>線</th><th>読み方</th><th>Rails の関連(1側)</th><th>Rails の関連(0件以上の側)</th></tr></thead>
+        <tbody>
+          <tr class="now"><td class="n">members ― bookmarks(する)</td><td>会員1人が、ブックマークを0件以上する</td><td><code>Member has_many :bookmarks</code></td><td><code>Bookmark belongs_to :member</code></td></tr>
+          <tr class="now"><td class="n">articles ― bookmarks(される)</td><td>記事1件が、0件以上ブックマークされる</td><td><code>Article has_many :bookmarks</code></td><td><code>Bookmark belongs_to :article</code></td></tr>
+          <tr><td class="n">members ― articles(書く)</td><td>会員1人が、記事を0件以上書く</td><td><code>Member has_many :articles</code></td><td><code>Article belongs_to :member</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>中身<span class="sub">この例のデータ。このページで使う列だけ(articles の body と bookmarks_count は省く)</span></h3>
+    <figure>
+      <div class="figbox">
+        <svg class="wide" viewBox="0 0 820 244" role="img" aria-label="members、bookmarks、articles の3つの表の、このページで使う列と行。bookmarks の member_id と article_id、articles の member_id が、番号で両側の表につながっている">
+          <rect x="16" y="20" width="150" height="170" rx="8" class="bx-a1"/>
+          <text x="91" y="44" text-anchor="middle" class="b">members(会員)</text>
+          <line x1="16" y1="56" x2="166" y2="56" class="rule"/>
+          <text x="40" y="74" text-anchor="middle" class="m">id</text>
+          <text x="104" y="74" text-anchor="middle" class="m">firebase_uid</text>
+          <line x1="16" y1="100" x2="166" y2="100" class="rule"/>
+          <text x="40" y="124" text-anchor="middle" class="f-a1">1</text>
+          <text x="104" y="124" text-anchor="middle">会員A の uid</text>
+          <text x="40" y="150" text-anchor="middle" class="f-a1">2</text>
+          <text x="104" y="150" text-anchor="middle">会員B の uid</text>
+
+          <rect x="262" y="20" width="230" height="170" rx="8" class="bx-a3"/>
+          <text x="377" y="44" text-anchor="middle" class="b">bookmarks(ブックマーク)</text>
+          <line x1="262" y1="56" x2="492" y2="56" class="rule"/>
+          <text x="286" y="74" text-anchor="middle" class="m">id</text>
+          <text x="350" y="74" text-anchor="middle" class="m">member_id</text>
+          <text x="446" y="74" text-anchor="middle" class="m">article_id</text>
+          <text x="350" y="91" text-anchor="middle" class="s">ブックマークした会員</text>
+          <text x="446" y="91" text-anchor="middle" class="s">記事</text>
+          <line x1="262" y1="100" x2="492" y2="100" class="rule"/>
+          <text x="286" y="124" text-anchor="middle">1</text>
+          <text x="350" y="124" text-anchor="middle" class="f-a1">1</text>
+          <text x="446" y="124" text-anchor="middle" class="f-a4">10</text>
+          <text x="286" y="150" text-anchor="middle">2</text>
+          <text x="350" y="150" text-anchor="middle" class="f-a1">1</text>
+          <text x="446" y="150" text-anchor="middle" class="f-a4">25</text>
+          <text x="286" y="176" text-anchor="middle">3</text>
+          <text x="350" y="176" text-anchor="middle" class="f-a1">2</text>
+          <text x="446" y="176" text-anchor="middle" class="f-a4">10</text>
+
+          <rect x="590" y="20" width="214" height="170" rx="8" class="bx-a4"/>
+          <text x="697" y="44" text-anchor="middle" class="b">articles(記事)</text>
+          <line x1="590" y1="56" x2="804" y2="56" class="rule"/>
+          <text x="612" y="74" text-anchor="middle" class="m">id</text>
+          <text x="670" y="74" text-anchor="middle" class="m">title</text>
+          <text x="764" y="74" text-anchor="middle" class="m">member_id</text>
+          <text x="764" y="91" text-anchor="middle" class="s">書いた会員</text>
+          <line x1="590" y1="100" x2="804" y2="100" class="rule"/>
+          <text x="612" y="124" text-anchor="middle" class="f-a4">10</text>
+          <text x="636" y="124">N+1 の記事</text>
+          <text x="764" y="124" text-anchor="middle" class="f-a1">2</text>
+          <text x="612" y="150" text-anchor="middle" class="f-a4">25</text>
+          <text x="636" y="150">let の記事</text>
+          <text x="764" y="150" text-anchor="middle" class="f-a1">2</text>
+          <text x="612" y="176" text-anchor="middle" class="f-a4">31</text>
+          <text x="636" y="176">Vue の記事</text>
+          <text x="764" y="176" text-anchor="middle" class="f-a1">1</text>
+
+          <line x1="170" y1="137" x2="258" y2="137" class="ln dash"/>
+          <text x="214" y="129" text-anchor="middle" class="s">member_id で</text>
+          <line x1="496" y1="137" x2="586" y2="137" class="ln dash"/>
+          <text x="541" y="129" text-anchor="middle" class="s">article_id で</text>
+          <path d="M764 194 V214 H91 V194" class="ln dash"/>
+          <text x="427" y="232" text-anchor="middle" class="s">member_id で</text>
+        </svg>
+      </div>
+      <figcaption>図1-2:<code>firebase_uid</code> は、Firebase が会員に付ける番号です。このページでは、その会員を「会員A」「会員B」と呼びます。<span class="t-a1">青い数字</span>は会員の id、<span class="t-a4">ピンクの数字</span>は記事の id です。点線は、同じ番号でつながっていることを表します。<code>member_id</code> は2つの表にあり、意味が違います(<span class="t-a3">bookmarks</span> は「ブックマークした会員」、<span class="t-a4">articles</span> は「書いた会員」)。</figcaption>
+    </figure>
+    <h3>困りごと</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>知りたいこと</th><th>書いてある表</th></tr></thead>
+        <tbody>
+          <tr><td><span class="t-a1">会員A</span> が、どの記事をブックマークしたか</td><td><span class="t-a3">bookmarks</span> だけ</td></tr>
+          <tr><td>記事のタイトルや本文</td><td><span class="t-a4">articles</span> だけ</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note here"><p>→ <span class="t-a1">会員A</span> から記事にたどり着くには、<span class="t-a3">bookmarks</span> を経由する必要がある。</p></div>
+  </section>
+
+  <section id="has-many">
+    <h2><span class="num">2</span>ステップ2:has_many :bookmarks</h2>
+    <h3>書くコード<span class="sub">member.rb</span></h3>
+<pre><code><span class="k">has_many :bookmarks</span>   <span class="c"># 会員は、ブックマークを0件以上持つ</span></code></pre>
+    <h3>Rails が組み立てる SQL<span class="sub">会員A.bookmarks と書いたとき</span></h3>
+<pre><code>SELECT "bookmarks".* FROM "bookmarks" WHERE "bookmarks"."member_id" = 1   <span class="c">-- ①</span></code></pre>
+    <figure>
+      <div class="figbox">
+        <svg class="wide" viewBox="0 0 820 224" role="img" aria-label="会員A の行から、bookmarks の member_id が 1 の2行へ、① の矢印でたどる図。articles はまだ使わない">
+          <defs>
+            <marker id="f2-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a2"/></marker>
+          </defs>
+          <rect x="16" y="20" width="150" height="170" rx="8" class="bx-a1"/>
+          <rect x="18" y="108" width="146" height="24" class="row-on"/>
+          <text x="91" y="44" text-anchor="middle" class="b">members(会員)</text>
+          <line x1="16" y1="56" x2="166" y2="56" class="rule"/>
+          <text x="40" y="74" text-anchor="middle" class="m">id</text>
+          <text x="104" y="74" text-anchor="middle" class="m">firebase_uid</text>
+          <line x1="16" y1="100" x2="166" y2="100" class="rule"/>
+          <text x="40" y="124" text-anchor="middle" class="f-a1">1</text>
+          <text x="104" y="124" text-anchor="middle">会員A の uid</text>
+          <text x="40" y="150" text-anchor="middle" class="f-a1">2</text>
+          <text x="104" y="150" text-anchor="middle">会員B の uid</text>
+
+          <rect x="262" y="20" width="230" height="170" rx="8" class="bx-a3"/>
+          <rect x="264" y="108" width="226" height="50" class="row-on"/>
+          <text x="377" y="44" text-anchor="middle" class="b">bookmarks(ブックマーク)</text>
+          <line x1="262" y1="56" x2="492" y2="56" class="rule"/>
+          <text x="286" y="74" text-anchor="middle" class="m">id</text>
+          <text x="350" y="74" text-anchor="middle" class="m">member_id</text>
+          <text x="446" y="74" text-anchor="middle" class="m">article_id</text>
+          <text x="350" y="91" text-anchor="middle" class="s">ブックマークした会員</text>
+          <text x="446" y="91" text-anchor="middle" class="s">記事</text>
+          <line x1="262" y1="100" x2="492" y2="100" class="rule"/>
+          <text x="286" y="124" text-anchor="middle">1</text>
+          <text x="350" y="124" text-anchor="middle" class="f-a1">1</text>
+          <text x="446" y="124" text-anchor="middle" class="f-a4">10</text>
+          <text x="286" y="150" text-anchor="middle">2</text>
+          <text x="350" y="150" text-anchor="middle" class="f-a1">1</text>
+          <text x="446" y="150" text-anchor="middle" class="f-a4">25</text>
+          <text x="286" y="176" text-anchor="middle">3</text>
+          <text x="350" y="176" text-anchor="middle" class="f-a1">2</text>
+          <text x="446" y="176" text-anchor="middle" class="f-a4">10</text>
+
+          <g class="dim">
+            <rect x="590" y="20" width="214" height="170" rx="8" class="bx-a4"/>
+            <text x="697" y="44" text-anchor="middle" class="b">articles(記事)</text>
+            <line x1="590" y1="56" x2="804" y2="56" class="rule"/>
+            <text x="612" y="74" text-anchor="middle" class="m">id</text>
+            <text x="670" y="74" text-anchor="middle" class="m">title</text>
+            <text x="764" y="74" text-anchor="middle" class="m">member_id</text>
+            <text x="764" y="91" text-anchor="middle" class="s">書いた会員</text>
+            <line x1="590" y1="100" x2="804" y2="100" class="rule"/>
+            <text x="612" y="124" text-anchor="middle" class="f-a4">10</text>
+            <text x="636" y="124">N+1 の記事</text>
+            <text x="764" y="124" text-anchor="middle" class="f-a1">2</text>
+            <text x="612" y="150" text-anchor="middle" class="f-a4">25</text>
+            <text x="636" y="150">let の記事</text>
+            <text x="764" y="150" text-anchor="middle" class="f-a1">2</text>
+            <text x="612" y="176" text-anchor="middle" class="f-a4">31</text>
+            <text x="636" y="176">Vue の記事</text>
+            <text x="764" y="176" text-anchor="middle" class="f-a1">1</text>
+            <path d="M764 194 V214 H91 V194" class="ln dash"/>
+          </g>
+
+          <line x1="168" y1="120" x2="257" y2="120" class="ln-a2" marker-end="url(#f2-a2)"/>
+          <line x1="168" y1="120" x2="257" y2="145" class="ln-a2" marker-end="url(#f2-a2)"/>
+          <text x="212" y="112" text-anchor="middle" class="a f-a2">①</text>
+        </svg>
+      </div>
+      <figcaption>図2:① が <code>has_many :bookmarks</code> です。<span class="t-a1">会員A</span>(id 1)から、<code>member_id</code> が 1 の <span class="t-a3">bookmarks</span> の2行をたどります。<span class="t-a4">articles</span> には、まだ届いていません。</figcaption>
+    </figure>
+    <h3>結果<span class="sub">会員A.bookmarks</span></h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>id</th><th>member_id</th><th>article_id</th><th>タイトルや本文</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>1</td><td>10</td><td><span class="ng">✕</span> ない</td></tr>
+          <tr><td>2</td><td>1</td><td>25</td><td><span class="ng">✕</span> ない</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note here"><p>→ 手に入るのは記事の番号だけ。記事そのものは、<span class="t-a4">articles</span> までたどる必要がある(3章)。</p></div>
+  </section>
+
+  <section id="through">
+    <h2><span class="num">3</span>ステップ3:through: で、経由してたどる</h2>
+    <h3>書くコード<span class="sub">この章で読むのは黄色の部分。source: は4章</span></h3>
+<pre><code><span class="k">has_many :bookmarked_articles, through: :bookmarks,</span> <span class="d">source: :article</span></code></pre>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>部分</th><th>意味</th></tr></thead>
+        <tbody>
+          <tr><td class="n"><code>has_many :bookmarked_articles</code></td><td>たどった先の記事の集まりに付ける名前。<strong>私たちが自由に付けた名前で、Rails の命名規則ではない</strong>(4章)。<code>会員A.bookmarked_articles</code> で呼ぶ</td></tr>
+          <tr><td class="n"><code>through: :bookmarks</code></td><td>2章の <code>has_many :bookmarks</code>(①)を経由する。そのため、<code>has_many :bookmarks</code> を先に書く必要がある(後に書くと、<code>HasManyThroughOrderError</code>)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <figure>
+      <div class="figbox">
+        <svg class="wide" viewBox="0 0 820 224" role="img" aria-label="through: で ① の bookmarks を経由することは決まるが、② で記事へどうたどるかは、まだ決まっていない図">
+          <defs>
+            <marker id="f3-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a2"/></marker>
+          </defs>
+          <rect x="16" y="20" width="150" height="170" rx="8" class="bx-a1"/>
+          <rect x="18" y="108" width="146" height="24" class="row-on"/>
+          <text x="91" y="44" text-anchor="middle" class="b">members(会員)</text>
+          <line x1="16" y1="56" x2="166" y2="56" class="rule"/>
+          <text x="40" y="74" text-anchor="middle" class="m">id</text>
+          <text x="104" y="74" text-anchor="middle" class="m">firebase_uid</text>
+          <line x1="16" y1="100" x2="166" y2="100" class="rule"/>
+          <text x="40" y="124" text-anchor="middle" class="f-a1">1</text>
+          <text x="104" y="124" text-anchor="middle">会員A の uid</text>
+          <text x="40" y="150" text-anchor="middle" class="f-a1">2</text>
+          <text x="104" y="150" text-anchor="middle">会員B の uid</text>
+
+          <rect x="262" y="20" width="230" height="170" rx="8" class="bx-a3"/>
+          <rect x="264" y="108" width="226" height="50" class="row-on"/>
+          <text x="377" y="44" text-anchor="middle" class="b">bookmarks(ブックマーク)</text>
+          <line x1="262" y1="56" x2="492" y2="56" class="rule"/>
+          <text x="286" y="74" text-anchor="middle" class="m">id</text>
+          <text x="350" y="74" text-anchor="middle" class="m">member_id</text>
+          <text x="446" y="74" text-anchor="middle" class="m">article_id</text>
+          <text x="350" y="91" text-anchor="middle" class="s">ブックマークした会員</text>
+          <text x="446" y="91" text-anchor="middle" class="s">記事</text>
+          <line x1="262" y1="100" x2="492" y2="100" class="rule"/>
+          <text x="286" y="124" text-anchor="middle">1</text>
+          <text x="350" y="124" text-anchor="middle" class="f-a1">1</text>
+          <text x="446" y="124" text-anchor="middle" class="f-a4">10</text>
+          <text x="286" y="150" text-anchor="middle">2</text>
+          <text x="350" y="150" text-anchor="middle" class="f-a1">1</text>
+          <text x="446" y="150" text-anchor="middle" class="f-a4">25</text>
+          <text x="286" y="176" text-anchor="middle">3</text>
+          <text x="350" y="176" text-anchor="middle" class="f-a1">2</text>
+          <text x="446" y="176" text-anchor="middle" class="f-a4">10</text>
+
+          <rect x="590" y="20" width="214" height="170" rx="8" class="bx-a4"/>
+          <text x="697" y="44" text-anchor="middle" class="b">articles(記事)</text>
+          <line x1="590" y1="56" x2="804" y2="56" class="rule"/>
+          <text x="612" y="74" text-anchor="middle" class="m">id</text>
+          <text x="670" y="74" text-anchor="middle" class="m">title</text>
+          <text x="764" y="74" text-anchor="middle" class="m">member_id</text>
+          <text x="764" y="91" text-anchor="middle" class="s">書いた会員</text>
+          <line x1="590" y1="100" x2="804" y2="100" class="rule"/>
+          <text x="612" y="124" text-anchor="middle" class="f-a4">10</text>
+          <text x="636" y="124">N+1 の記事</text>
+          <text x="764" y="124" text-anchor="middle" class="f-a1">2</text>
+          <text x="612" y="150" text-anchor="middle" class="f-a4">25</text>
+          <text x="636" y="150">let の記事</text>
+          <text x="764" y="150" text-anchor="middle" class="f-a1">2</text>
+          <text x="612" y="176" text-anchor="middle" class="f-a4">31</text>
+          <text x="636" y="176">Vue の記事</text>
+          <text x="764" y="176" text-anchor="middle" class="f-a1">1</text>
+
+          <g class="dim">
+            <path d="M764 194 V214 H91 V194" class="ln dash"/>
+          </g>
+
+          <line x1="168" y1="120" x2="257" y2="120" class="ln-a2" marker-end="url(#f3-a2)"/>
+          <line x1="168" y1="120" x2="257" y2="145" class="ln-a2" marker-end="url(#f3-a2)"/>
+          <text x="212" y="112" text-anchor="middle" class="a f-a2">①</text>
+          <line x1="496" y1="120" x2="585" y2="120" class="ln dash"/>
+          <line x1="496" y1="146" x2="585" y2="146" class="ln dash"/>
+          <text x="541" y="112" text-anchor="middle" class="s">② ?(4章)</text>
+        </svg>
+      </div>
+      <figcaption>図3:<code>through: :bookmarks</code> で、① の <span class="t-a3">bookmarks</span> を経由することが決まります。② で記事へたどる方法(<code>Bookmark</code> のどの関連か)は、まだ決まっていません。</figcaption>
+    </figure>
+    <div class="note here"><p>→ ② をどうたどるかは、4章の <code>source:</code> で決まる。</p></div>
+  </section>
+
+  <section id="source">
+    <h2><span class="num">4</span>ステップ4:source: で、たどる関連を指す</h2>
+    <h3>書くコード<span class="sub">この章で読むのは黄色の部分</span></h3>
+<pre><code><span class="d">has_many :bookmarked_articles, through: :bookmarks,</span> <span class="k">source: :article</span></code></pre>
+    <h3>Bookmark にある関連<span class="sub">bookmark.rb</span></h3>
+<pre><code>belongs_to :member
+belongs_to :article, counter_cache: true</code></pre>
+    <h3>② で、Rails が Bookmark の中から探す関連</h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>書き方</th><th>Rails が探す名前</th><th>名前の決まり方</th><th>結果</th></tr></thead>
+        <tbody>
+          <tr><td class="n"><code>source:</code> なし</td><td><code>bookmarked_article</code>、<code>bookmarked_articles</code></td><td>関連の名前から推測</td><td><span class="ng">✕</span> ない → エラー</td></tr>
+          <tr class="now"><td class="n"><code>source: :article</code></td><td><code>article</code></td><td>直接指定</td><td><span class="ok">✓</span> <code>belongs_to :article</code></td></tr>
+          <tr><td class="n"><code>source: :articles</code></td><td><code>articles</code></td><td>直接指定</td><td><span class="ng">✕</span> ない → エラー(<code>Bookmark</code> にあるのは単数の <code>article</code>)</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>source: なしで実際に出たエラー<span class="sub">関連の名前は、試すために check_articles にした</span></h3>
+<pre><code>ActiveRecord::HasManyThroughSourceAssociationNotFoundError
+Could not find the source association(s) "check_article" or :check_articles in model Bookmark.
+Try 'has_many :check_articles, :through => :bookmarks, :source => &lt;name&gt;'. Is it one of member or article?</code></pre>
+    <h3>source: を書けば、関連の名前は自由<span class="sub">bookmarked_articles は、Rails の命名規則ではない</span></h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th><code>has_many</code> の名前</th><th>使えるか</th><th>呼び出し方</th></tr></thead>
+        <tbody>
+          <tr class="now"><td class="n"><code>bookmarked_articles</code>(このプロジェクト)</td><td><span class="ok">✓</span></td><td><code>member.bookmarked_articles</code></td></tr>
+          <tr><td class="n"><code>check_articles</code>(試した名前)</td><td><span class="ok">✓</span></td><td><code>member.check_articles</code></td></tr>
+          <tr><td class="n"><code>articles</code></td><td colspan="2"><span class="ng">✕</span> すでにある <code>has_many :articles</code>(書いた記事。図1-1 の ERD)を、エラーなしで上書きしてしまう</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <figure>
+      <div class="figbox">
+        <svg class="wide" viewBox="0 0 820 224" role="img" aria-label="source: :article で ② が決まり、会員A から bookmarks の2行を経由して、記事 10 と 25 の行までたどる図">
+          <defs>
+            <marker id="f4c-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a2"/></marker>
+          </defs>
+          <rect x="16" y="20" width="150" height="170" rx="8" class="bx-a1"/>
+          <rect x="18" y="108" width="146" height="24" class="row-on"/>
+          <text x="91" y="44" text-anchor="middle" class="b">members(会員)</text>
+          <line x1="16" y1="56" x2="166" y2="56" class="rule"/>
+          <text x="40" y="74" text-anchor="middle" class="m">id</text>
+          <text x="104" y="74" text-anchor="middle" class="m">firebase_uid</text>
+          <line x1="16" y1="100" x2="166" y2="100" class="rule"/>
+          <text x="40" y="124" text-anchor="middle" class="f-a1">1</text>
+          <text x="104" y="124" text-anchor="middle">会員A の uid</text>
+          <text x="40" y="150" text-anchor="middle" class="f-a1">2</text>
+          <text x="104" y="150" text-anchor="middle">会員B の uid</text>
+
+          <rect x="262" y="20" width="230" height="170" rx="8" class="bx-a3"/>
+          <rect x="264" y="108" width="226" height="50" class="row-on"/>
+          <text x="377" y="44" text-anchor="middle" class="b">bookmarks(ブックマーク)</text>
+          <line x1="262" y1="56" x2="492" y2="56" class="rule"/>
+          <text x="286" y="74" text-anchor="middle" class="m">id</text>
+          <text x="350" y="74" text-anchor="middle" class="m">member_id</text>
+          <text x="446" y="74" text-anchor="middle" class="m">article_id</text>
+          <text x="350" y="91" text-anchor="middle" class="s">ブックマークした会員</text>
+          <text x="446" y="91" text-anchor="middle" class="s">記事</text>
+          <line x1="262" y1="100" x2="492" y2="100" class="rule"/>
+          <text x="286" y="124" text-anchor="middle">1</text>
+          <text x="350" y="124" text-anchor="middle" class="f-a1">1</text>
+          <text x="446" y="124" text-anchor="middle" class="f-a4">10</text>
+          <text x="286" y="150" text-anchor="middle">2</text>
+          <text x="350" y="150" text-anchor="middle" class="f-a1">1</text>
+          <text x="446" y="150" text-anchor="middle" class="f-a4">25</text>
+          <text x="286" y="176" text-anchor="middle">3</text>
+          <text x="350" y="176" text-anchor="middle" class="f-a1">2</text>
+          <text x="446" y="176" text-anchor="middle" class="f-a4">10</text>
+
+          <rect x="590" y="20" width="214" height="170" rx="8" class="bx-a4"/>
+          <rect x="592" y="108" width="210" height="50" class="row-on"/>
+          <text x="697" y="44" text-anchor="middle" class="b">articles(記事)</text>
+          <line x1="590" y1="56" x2="804" y2="56" class="rule"/>
+          <text x="612" y="74" text-anchor="middle" class="m">id</text>
+          <text x="670" y="74" text-anchor="middle" class="m">title</text>
+          <text x="764" y="74" text-anchor="middle" class="m">member_id</text>
+          <text x="764" y="91" text-anchor="middle" class="s">書いた会員</text>
+          <line x1="590" y1="100" x2="804" y2="100" class="rule"/>
+          <text x="612" y="124" text-anchor="middle" class="f-a4">10</text>
+          <text x="636" y="124">N+1 の記事</text>
+          <text x="764" y="124" text-anchor="middle" class="f-a1">2</text>
+          <text x="612" y="150" text-anchor="middle" class="f-a4">25</text>
+          <text x="636" y="150">let の記事</text>
+          <text x="764" y="150" text-anchor="middle" class="f-a1">2</text>
+          <text x="612" y="176" text-anchor="middle" class="f-a4">31</text>
+          <text x="636" y="176">Vue の記事</text>
+          <text x="764" y="176" text-anchor="middle" class="f-a1">1</text>
+
+          <g class="dim">
+            <path d="M764 194 V214 H91 V194" class="ln dash"/>
+          </g>
+
+          <line x1="168" y1="120" x2="257" y2="120" class="ln-a2" marker-end="url(#f4c-a2)"/>
+          <line x1="168" y1="120" x2="257" y2="145" class="ln-a2" marker-end="url(#f4c-a2)"/>
+          <text x="212" y="112" text-anchor="middle" class="a f-a2">①</text>
+          <line x1="496" y1="120" x2="585" y2="120" class="ln-a2" marker-end="url(#f4c-a2)"/>
+          <line x1="496" y1="146" x2="585" y2="146" class="ln-a2" marker-end="url(#f4c-a2)"/>
+          <text x="541" y="112" text-anchor="middle" class="a f-a2">② article</text>
+        </svg>
+      </div>
+      <figcaption>図4:<code>source: :article</code> で、② が <code>Bookmark</code> の <code>belongs_to :article</code> に決まります。① ② で、<span class="t-a1">会員A</span> から <span class="t-a4">記事 10 と 25</span> にたどり着きます。</figcaption>
+    </figure>
+    <h3>Rails が組み立てる SQL<span class="sub">完成した1行で、開発用の DB で表示したもの</span></h3>
+<pre><code>SELECT "articles".* FROM "articles"
+  INNER JOIN "bookmarks" ON "articles"."id" = "bookmarks"."article_id"   <span class="c">-- ②</span>
+  WHERE "bookmarks"."member_id" = 1                                       <span class="c">-- ①</span></code></pre>
+    <h3>INNER JOIN が作る途中の表<span class="sub">番号が一致する行どうしをつなげた表。開発用の DB で、この例のデータで確認</span></h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr>
+          <th class="t-a4">articles.id</th><th class="t-a4">articles.title</th><th class="t-a4">articles.member_id<br>(書いた会員)</th>
+          <th class="t-a3 now">bookmarks.member_id<br>(ブックマークした会員)</th><th class="t-a3">bookmarks.article_id</th>
+          <th>① の WHERE</th>
+        </tr></thead>
+        <tbody>
+          <tr><td>10</td><td>N+1 の記事</td><td>2</td><td class="now">1</td><td>10</td><td><span class="ok">✓</span> 残る</td></tr>
+          <tr><td>25</td><td>let の記事</td><td>2</td><td class="now">1</td><td>25</td><td><span class="ok">✓</span> 残る</td></tr>
+          <tr class="off"><td>10</td><td>N+1 の記事</td><td>2</td><td class="now">2</td><td>10</td><td><span class="ng">✕</span> 消える</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note"><p>記事 31 は、<span class="t-a3">bookmarks</span> に行がないので、この表に入りません。① の WHERE が見るのは、<span class="t-a3">bookmarks</span> の <code>member_id</code>(ブックマークした会員)です。</p></div>
+    <h3>結果<span class="sub">会員A.bookmarked_articles。SELECT "articles".* なので、articles の列だけ</span></h3>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>id</th><th>title</th><th>member_id(書いた会員)</th></tr></thead>
+        <tbody>
+          <tr class="now"><td>10</td><td>N+1 の記事</td><td>2</td></tr>
+          <tr class="now"><td>25</td><td>let の記事</td><td>2</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="summary">
+    <h2><span class="num">5</span>まとめ:1行の全体図</h2>
+    <figure>
+      <div class="figbox">
+        <svg class="wide" viewBox="0 0 820 260" role="img" aria-label="has_many、through、source の3つの部分が、会員から bookmarks を経由して記事までたどる道の、どこにあたるかを示す図">
+          <defs>
+            <marker id="f5-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" class="mk-a2"/></marker>
+          </defs>
+          <text x="20" y="36" class="mc f-a2">has_many :bookmarked_articles,</text>
+          <text x="262" y="36" class="mc f-a3">through: :bookmarks,</text>
+          <text x="434" y="36" class="mc f-a4">source: :article</text>
+
+          <line x1="330" y1="46" x2="372" y2="140" class="ln-a3 dash"/>
+          <line x1="500" y1="46" x2="539" y2="148" class="ln-a4 dash"/>
+
+          <rect x="16" y="144" width="150" height="60" rx="8" class="bx-a1"/>
+          <text x="91" y="170" text-anchor="middle" class="b">会員A</text>
+          <text x="91" y="190" text-anchor="middle" class="s">members の id 1</text>
+
+          <rect x="262" y="144" width="230" height="60" rx="8" class="bx-a3"/>
+          <text x="377" y="170" text-anchor="middle" class="b">bookmarks の2行</text>
+          <text x="377" y="190" text-anchor="middle" class="s">has_many :bookmarks</text>
+
+          <rect x="590" y="144" width="214" height="60" rx="8" class="bx-a4"/>
+          <text x="697" y="170" text-anchor="middle" class="b">記事 10 と 25</text>
+          <text x="697" y="190" text-anchor="middle" class="s">articles の2行</text>
+
+          <line x1="170" y1="174" x2="257" y2="174" class="ln-a2" marker-end="url(#f5-a2)"/>
+          <text x="214" y="166" text-anchor="middle" class="a f-a2">①</text>
+          <line x1="496" y1="174" x2="585" y2="174" class="ln-a2" marker-end="url(#f5-a2)"/>
+          <text x="541" y="166" text-anchor="middle" class="a f-a2">②</text>
+
+          <path d="M16 216 V226 H804 V216" class="ln-a2"/>
+          <text x="410" y="248" text-anchor="middle" class="f-a2">会員A.bookmarked_articles で取れるもの = 記事 10 と 25</text>
+        </svg>
+      </div>
+      <figcaption>図5:1行の3つの部分が、たどる道のどこにあたるかを示します。</figcaption>
+    </figure>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>1行の中の部分</th><th>何を指すか</th><th>図5 のどこか</th></tr></thead>
+        <tbody>
+          <tr><td class="n"><code>has_many :bookmarked_articles</code></td><td>たどり着いた記事の集まりの名前。<code>会員A.bookmarked_articles</code> で呼ぶ</td><td>下のかっこ</td></tr>
+          <tr><td class="n"><code>through: :bookmarks</code></td><td>経由する関連。<span class="t-a2">Member</span> の <code>has_many :bookmarks</code></td><td>①</td></tr>
+          <tr><td class="n"><code>source: :article</code></td><td>経由した先でたどる関連。<span class="t-a3">Bookmark</span> の <code>belongs_to :article</code></td><td>②</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Rails Tutorial の following との対応<span class="sub">「ユーザーをフォローする」章の1行</span></h3>
+<pre><code>has_many :following, through: :active_relationships, source: :followed</code></pre>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>部分</th><th>このプロジェクト</th><th>Rails Tutorial</th></tr></thead>
+        <tbody>
+          <tr><td>表の並び</td><td><code>members</code> → <code>bookmarks</code> → <code>articles</code></td><td><code>users</code> → <code>relationships</code> → <code>users</code>(元の表に戻る)</td></tr>
+          <tr><td>たどる元</td><td>会員(<code>Member</code>)</td><td>ユーザー(<code>User</code>)</td></tr>
+          <tr><td>経由する関連(<code>through:</code>)</td><td><code>bookmarks</code>(表の名前と同じ)</td><td><code>active_relationships</code>(自分がフォローした関係。表の名前と違う)</td></tr>
+          <tr><td>経由した先でたどる関連(<code>source:</code>)</td><td><code>article</code></td><td><code>followed</code>(フォローされた側のユーザー)</td></tr>
+          <tr><td>たどり着いたものの名前(どちらも自由に付けた名前)</td><td><code>bookmarked_articles</code></td><td><code>following</code></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note"><p>確認していないこと:Rails Tutorial の章の名前と、関連の名前の細部は、版によって違う可能性があります。上のコードは、よく知られている形を書いたもので、手元の版とは照合していません。</p></div>
+  </section>
+
+  <section id="check">
+    <h2><span class="num">6</span>確認用の問い</h2>
+    <ol class="check">
+      <li>会員がブックマークした記事を取るのに、<code>bookmarks</code> の表を経由する必要があるのは、なぜですか。<span class="hint">1章の「困りごと」の表です。</span></li>
+      <li><code>会員A.bookmarks</code> で手に入るものと、<code>会員A.bookmarked_articles</code> で手に入るものは、どう違いますか。<span class="hint">2章と4章の「結果」の表です。</span></li>
+      <li>INNER JOIN の途中の表で、3行目が消えるのは、どの列のどの値のためですか。<span class="hint">4章の「INNER JOIN が作る途中の表」です。</span></li>
+      <li><code>source: :article</code> を消すと、何が起きますか。それは、Rails がどの名前を探して失敗するからですか。<span class="hint">4章の表です。</span></li>
+      <li><code>has_many :xxxxxx</code> の <code>xxxxxx</code> は、何と書いてもよいですか。使えない名前はありますか。<span class="hint">4章の「source: を書けば、関連の名前は自由」の表です。</span></li>
+    </ol>
+  </section>
+</main>
+</body>
+</html>

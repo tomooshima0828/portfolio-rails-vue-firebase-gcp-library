@@ -2,38 +2,17 @@ module Api
   # 記事の作成、一覧、詳細、編集、削除。一覧と詳細はログインなしで呼べ、ほかはログインが必要
   class ArticlesController < ApplicationController
     include FirebaseAuthenticatable
+    include ArticleListRenderable
 
     before_action :authenticate_member!, only: %i[create update destroy]
 
     # 指定した ID の記事がないとき、Article.find が投げる例外を受けて、404 を返す
     rescue_from ActiveRecord::RecordNotFound, with: :render_not_found
 
-    # 一覧の1ページに返す記事の件数
-    PER_PAGE = 20
-    # 一覧で返す、本文の抜粋の文字数
-    EXCERPT_LENGTH = 100
-
     # 記事を新しい順に並べ、page で指定したページの記事と、ページの情報を返す。tag を指定したときは、そのタグの記事だけにする。
     # q を指定したときは、タイトルか本文に q の語をすべて含む記事だけにする
     def index
-      page = page_param
-      articles = filtered_articles
-      total_count = articles.count
-      total_pages = total_count.ceildiv(PER_PAGE) # ceildiv は、割り算をして、余りがあれば切り上げるメソッド
-      # 最後のページより後なら、記事を探す SQL は実行しない。
-      # 非常に大きい page では、OFFSET が DB の整数(bigint)の上限を超えてエラーになるため
-      # includes は、記事ごとにタグを読む SQL を実行せず、ページの記事のタグをまとめて読む(N+1 を防ぐ)
-      page_articles =
-        if page <= total_pages
-          articles.includes(:tags).order(created_at: :desc, id: :desc).limit(PER_PAGE).offset((page - 1) * PER_PAGE)
-        else
-          []
-        end
-
-      render json: {
-        articles: page_articles.map { |article| article_summary_json(article) },
-        meta: { page:, per_page: PER_PAGE, total_count:, total_pages: }
-      }
+      render_article_list(filtered_articles.order(created_at: :desc, id: :desc))
     end
 
     def show
@@ -107,23 +86,6 @@ module Api
     # API の外に出す項目。articles にカラムが増えても、ここに足さない限り外に出ない
     def article_json(article)
       article.as_json(only: %i[id title body member_id created_at updated_at]).merge("tag_names" => article.tag_names)
-    end
-
-    # 一覧で外に出す項目。本文の全体(body)の代わりに、抜粋(excerpt)を出す
-    def article_summary_json(article)
-      article.as_json(only: %i[id title member_id created_at updated_at]).merge("excerpt" => excerpt(article.body), "tag_names" => article.tag_names)
-    end
-
-    # 本文が EXCERPT_LENGTH 文字を超えるときだけ、先頭を切り出し、続きがあることを「…」で示す
-    def excerpt(body)
-      body.length > EXCERPT_LENGTH ? "#{body[0, EXCERPT_LENGTH]}…" : body
-    end
-
-    # 1以上の整数でなければ、1ページ目にする。
-    # to_i は "2abc" を 2 と読むので使わない。基数の 10 がないと、"010" を8進数の 8 と読む
-    def page_param
-      page = Integer(params[:page], 10, exception: false)
-      page && page >= 1 ? page : 1
     end
 
     def render_not_found

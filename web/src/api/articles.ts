@@ -9,6 +9,8 @@ export type Article = {
   updated_at: string
   // タグの名前。名前の順に並んでいる
   tag_names: string[]
+  // この記事をブックマークした会員の数
+  bookmarks_count: number
 }
 
 // 記事の一覧の API が返す記事の項目。本文(body)の代わりに、抜粋(excerpt)を持つ。
@@ -21,6 +23,8 @@ export type ArticleSummary = {
   updated_at: string
   // タグの名前。名前の順に並んでいる
   tag_names: string[]
+  // この記事をブックマークした会員の数
+  bookmarks_count: number
 }
 
 // 記事の一覧の API が、記事と一緒に返すページの情報

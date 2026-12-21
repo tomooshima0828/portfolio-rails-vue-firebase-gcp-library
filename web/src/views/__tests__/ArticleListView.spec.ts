@@ -34,6 +34,7 @@ const articles: ArticleSummary[] = [
     created_at: '2026-11-07T10:00:00.000Z',
     updated_at: '2026-11-07T10:00:00.000Z',
     tag_names: [],
+    bookmarks_count: 0,
   },
   {
     id: 1,
@@ -43,6 +44,7 @@ const articles: ArticleSummary[] = [
     created_at: '2026-11-06T10:00:00.000Z',
     updated_at: '2026-11-06T10:00:00.000Z',
     tag_names: [],
+    bookmarks_count: 0,
   },
 ]
 

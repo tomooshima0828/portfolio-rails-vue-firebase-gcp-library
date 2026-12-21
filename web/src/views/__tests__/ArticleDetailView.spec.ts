@@ -35,6 +35,7 @@ const article: Article = {
   created_at: '2026-11-07T10:00:00.000Z',
   updated_at: '2026-11-07T10:00:00.000Z',
   tag_names: [],
+  bookmarks_count: 0,
 }
 
 // ログインしている会員。Firebase の SDK が渡すもの(uid)と、GET /api/me が返すもの(id)

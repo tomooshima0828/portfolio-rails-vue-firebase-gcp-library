@@ -151,4 +151,19 @@ RSpec.describe Article, type: :model do
       expect(Tag.count).to eq(2)
     end
   end
+
+  describe "ブックマーク" do
+    it "記事を削除したとき、その記事のブックマークを消し、ほかの記事のブックマークは残す" do
+      article.save!
+      other_article = Article.create!(member:, title: "ほかの記事", body: "本文")
+      other_member = Member.create!(firebase_uid: "uid-2")
+      Bookmark.create!(member:, article:)
+      Bookmark.create!(member: other_member, article:)
+      other_bookmark = Bookmark.create!(member:, article: other_article)
+
+      article.destroy!
+
+      expect(Bookmark.all).to contain_exactly(other_bookmark)
+    end
+  end
 end

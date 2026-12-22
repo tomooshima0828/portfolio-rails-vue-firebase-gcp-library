@@ -32,10 +32,10 @@ Issue: #61
 
 計測用の記事の rake タスク
 
-- AC-1:`perf:load_articles` を実行したとき、rake タスクは、計測用の会員を作り、その会員の記事を `COUNT` 件(省略したときは 100,000 件)入れる。記事のタイトル、本文、タグは、サンプルの会員(`firebase_uid` が `sample-member`)の記事を順に複製する
-- AC-2:計測用の会員の記事がすでにある場合、`perf:load_articles` は、記事を入れずに、エラーのメッセージを出して止まる(二重に入れて件数が変わらないように)
-- AC-3:サンプルの会員の記事がない場合、`perf:load_articles` は、記事を入れずに、`bin/rails db:seed` を先に実行するように求めるメッセージを出して止まる
-- AC-4:`perf:delete_articles` を実行したとき、rake タスクは、計測用の会員と、その会員の記事と、記事とタグのつながりの行を消す。ほかの会員の記事とタグは残す
+- AC-1:`performance:load_articles` を実行したとき、rake タスクは、計測用の会員を作り、その会員の記事を `COUNT` 件(省略したときは 100,000 件)入れる。記事のタイトル、本文、タグは、サンプルの会員(`firebase_uid` が `sample-member`)の記事を順に複製する
+- AC-2:計測用の会員の記事がすでにある場合、`performance:load_articles` は、記事を入れずに、エラーのメッセージを出して止まる(二重に入れて件数が変わらないように)
+- AC-3:サンプルの会員の記事がない場合、`performance:load_articles` は、記事を入れずに、`bin/rails db:seed` を先に実行するように求めるメッセージを出して止まる
+- AC-4:`performance:delete_articles` を実行したとき、rake タスクは、計測用の会員と、その会員の記事と、記事とタグのつながりの行を消す。ほかの会員の記事とタグは残す
 - AC-5:本番(`RAILS_ENV=production`)の場合、どちらの rake タスクも、DB を変えずに、エラーのメッセージを出して止まる
 
 計測
@@ -61,8 +61,8 @@ Issue: #61
 部品のテストがあるものは、テストと本体を1つのコミットにする。インデックスは、1つ足すごとに計測する。
 
 1. `docs/specs/061-index-tuning.md`:この仕様書
-2. `api/spec/lib/tasks/perf_spec.rb` と `api/lib/tasks/perf.rake`:計測用の記事を入れる・消す rake タスク(AC-1〜AC-5)
-3. `api/script/perf/articles_explain.sql`:計測する SQL(下の「計測するケース」)
+2. `api/spec/lib/tasks/performance_spec.rb` と `api/lib/tasks/performance.rake`:計測用の記事を入れる・消す rake タスク(AC-1〜AC-5)
+3. `api/script/performance/articles_explain.sql`:計測する SQL(下の「計測するケース」)
 4. `docs/development-flow.md`:名前の付け方の表に、計測の記録(`docs/measurements/Issue番号(3桁)-名前.md`)の行を足す
 5. `docs/measurements/061-articles-index.md`:改善前の数値
 6. `api/db/migrate/…_add_created_at_id_index_to_articles.rb`:候補1のインデックス(`db/schema.rb` の更新も含む)
@@ -79,7 +79,7 @@ Issue: #61
 | 項目 | 内容 |
 |---|---|
 | 件数 | 100,000 件(`COUNT=1000` のように変えられる) |
-| 会員 | 計測用の会員を1人作る(`firebase_uid` は `perf-member`)。この会員としてログインはできない |
+| 会員 | 計測用の会員を1人作る(`firebase_uid` は `performance-member`)。この会員としてログインはできない |
 | タイトル | もとの記事のタイトルの後に、番号を付ける(例:`Rails の N+1 クエリを Bullet で見つける #123`) |
 | 本文、タグ | もとの記事と同じ。サンプルの会員(`firebase_uid` が `sample-member`)の記事、つまり `db/seeds.rb` の 45件を、順に繰り返して複製する。ローカルで手で書いた記事は、複製のもとにしない |
 | 投稿日時 | 1件ごとに1分ずつずらす。後に入れた記事ほど新しい |
@@ -93,7 +93,7 @@ Issue: #61
 
 ### 計測するケース
 
-`api/script/perf/articles_explain.sql` に、API が実行するのと同じ SQL を、`EXPLAIN (ANALYZE, BUFFERS)` 付きで書く。一覧の API は、1回のリクエストで、件数を数える SQL(`COUNT`)と、そのページの記事を取る SQL の2つを実行するので、ケースごとに両方を計測する。
+`api/script/performance/articles_explain.sql` に、API が実行するのと同じ SQL を、`EXPLAIN (ANALYZE, BUFFERS)` 付きで書く。一覧の API は、1回のリクエストで、件数を数える SQL(`COUNT`)と、そのページの記事を取る SQL の2つを実行するので、ケースごとに両方を計測する。
 
 | ケース | API のリクエスト | 確かめること |
 |---|---|---|
@@ -107,7 +107,7 @@ Issue: #61
 
 計測の手順
 
-1. ローカルで `bin/rails db:seed` と `bin/rails perf:load_articles` を実行する
+1. ローカルで `bin/rails db:seed` と `bin/rails performance:load_articles` を実行する
 2. SQL ファイルの先頭で `ANALYZE` を実行し、DB が実行計画を選ぶための統計を新しくする
 3. SQL ファイルを4回実行する。1回目は捨て、続く3回の、ケースごとの `Execution Time` の中央値を取る(1回目は、データがメモリに載っていないことがあるため)
 

@@ -245,14 +245,14 @@ describe('ArticleListView', () => {
     it('絞り込んでいるとき、絞り込んでいるタグと、「タグを外す」のリンクを表示する', async () => {
       const wrapper = await mountView({ tag: 'rails' })
 
-      expect(wrapper.text()).toContain('タグ:rails')
+      expect(wrapper.text()).toContain('タグで絞り込み中:rails')
       expect(linkByText(wrapper, 'タグを外す')?.props('to')).toEqual({ path: '/', query: {} })
     })
 
     it('絞り込んでいないとき、「タグを外す」のリンクを表示しない', async () => {
       const wrapper = await mountView()
 
-      expect(wrapper.text()).not.toContain('タグ:')
+      expect(wrapper.text()).not.toContain('タグで絞り込み中:')
       expect(linkByText(wrapper, 'タグを外す')).toBeUndefined()
     })
 
@@ -284,7 +284,7 @@ describe('ArticleListView', () => {
       const items = wrapper.findAll('article')
       expect(items).toHaveLength(1)
       expect(items[0]!.text()).toContain('vue の記事')
-      expect(wrapper.text()).toContain('タグ:vue')
+      expect(wrapper.text()).toContain('タグで絞り込み中:vue')
     })
 
     it('絞り込んでいて、そのタグの記事が1件もない場合、「条件に合う記事はありません」と表示する', async () => {

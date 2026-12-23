@@ -155,7 +155,9 @@ time + .tags + p {
   margin: 8px 0;
 }
 
-.tags a {
+/* タグの見た目。記事のタグのリンクと、一覧画面の「タグで絞り込み中」のタグ */
+.tags a,
+.tag {
   display: inline-block;
   padding: 0 10px;
   color: var(--color-tag-text);
@@ -164,6 +166,11 @@ time + .tags + p {
   border-radius: 999px;
   font-size: 0.875rem;
   text-decoration: none;
+}
+
+/* 「タグで絞り込み中:」の文字との間を空ける */
+.tag {
+  margin-left: 6px;
 }
 
 /* フォーム。項目の名前の下に、幅いっぱいの入力欄を置く */
@@ -226,6 +233,13 @@ button[type='submit'],
   color: #ffffff;
   background: var(--color-button);
   border-color: var(--color-link);
+}
+
+/* 文の横に置く小さなボタン。「タグを外す」「検索を外す」 */
+.button-small {
+  margin-left: 8px;
+  padding: 0 10px;
+  font-size: 0.875rem;
 }
 
 /* ヘッダーの「一覧に戻る」。同じ場所に出る「ブックマーク」と見分けられるように、タグと同じ色にする */

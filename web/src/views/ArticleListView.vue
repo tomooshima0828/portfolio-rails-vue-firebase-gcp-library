@@ -89,8 +89,14 @@ watch(
       <input v-model="keyword" type="search" aria-label="キーワード" />
       <button type="submit">検索</button>
     </form>
-    <p v-if="tag">タグ:{{ tag }} <RouterLink :to="listRoute({ q })">タグを外す</RouterLink></p>
-    <p v-if="q">検索:{{ q }} <RouterLink :to="listRoute({ tag })">検索を外す</RouterLink></p>
+    <p v-if="tag">
+      タグで絞り込み中:<span class="tag">{{ tag }}</span>
+      <RouterLink :to="listRoute({ q })" class="button button-small">タグを外す</RouterLink>
+    </p>
+    <p v-if="q">
+      検索:{{ q }}
+      <RouterLink :to="listRoute({ tag })" class="button button-small">検索を外す</RouterLink>
+    </p>
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-else-if="articles && meta">
       <p v-if="meta.total_count === 0">

@@ -52,13 +52,14 @@ async function signOut() {
 </template>
 
 <style scoped>
-/* ローカルの画面だと一目で分かるように、ほかで使わない黄色の枠と文字にする */
+/* ローカルの画面だと一目で分かるように、ほかの部品では使わない黄色の背景にする。文字は、読めるように暗い色にする */
 .env-label {
-  padding: 0 10px;
-  color: #fbbf24;
-  border: 1px solid #fbbf24;
+  padding: 1px 11px;
+  color: var(--color-background);
+  background: #fbbf24;
   border-radius: 999px;
-  font-size: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: bold;
 }
 
 .site-name {

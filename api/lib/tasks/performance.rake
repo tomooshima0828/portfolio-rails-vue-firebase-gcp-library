@@ -11,7 +11,7 @@ namespace :performance do
 
     count = Integer(ENV.fetch("COUNT", "100000"), 10)
 
-    # 複製のもとは、先に bin/rails db:seed で DB に入れてある、サンプルの会員の記事(45件)だけ。このタスクは seed を実行しない。
+    # 複製のもとは、先に bin/rails db:seed で DB に入れてある、サンプルの会員の記事だけ。このタスクは seed を実行しない。
     # 手で書いた記事が混ざると、語の出てくる割合が変わるため、サンプルの会員の記事に限る
     sources = Article.joins(:member).where(members: { firebase_uid: "sample-member" }).includes(:tags).order(:id).to_a
     abort "サンプルの記事がありません。先に bin/rails db:seed を実行してください" if sources.empty?

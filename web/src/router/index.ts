@@ -30,6 +30,8 @@ const router = createRouter({
         // ?tag= と ?q= の値を渡す。router は、%2B などの変換を元に戻した値を route.query に入れる
         tag: queryValue(route.query.tag),
         q: queryValue(route.query.q),
+        // asc(古い順)以外は、null(新しい順)にする
+        sort: route.query.sort === 'asc' ? 'asc' : null,
       }),
     },
     // ログインが必要な画面には requiresAuth を付ける。下のガードがこれを見る

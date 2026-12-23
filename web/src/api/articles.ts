@@ -44,24 +44,29 @@ export type SaveArticleResult =
   | { ok: false; errors: ArticleErrors }
 
 // 記事の一覧を取るときの指定。page はページ番号で、必ず渡す。
-// tag はタグの名前、q はキーワード。どちらも、省略したときと null のときは、絞り込まない
+// tag はタグの名前、q はキーワード。どちらも、省略したときと null のときは、絞り込まない。
+// sort は並び順。asc は古い順で、省略したときと null のときは、新しい順
 export type ArticleListParams = {
   page: number
   tag?: string | null
   q?: string | null
+  sort?: 'asc' | null
 }
 
-// 記事の一覧の、指定したページの記事(Rails が返した順。新しい順)と、ページの情報を返す。
-// tag を指定したときは、そのタグが付いた記事だけを、q を指定したときは、その語を含む記事だけを取る
+// 記事の一覧の、指定したページの記事(Rails が返した順)と、ページの情報を返す。
+// tag を指定したときは、そのタグが付いた記事だけを、q を指定したときは、その語を含む記事だけを取る。
+// sort に asc を指定したときは古い順に、指定しないときは新しい順に取る
 export async function fetchArticles({
   page,
   tag,
   q,
+  sort,
 }: ArticleListParams): Promise<{ articles: ArticleSummary[]; meta: PageMeta }> {
   // タグとキーワードは日本語や & や + を含むことがあるので、URLSearchParams で、クエリ文字列の1つの値に収まるように変換する
   const query = new URLSearchParams({ page: String(page) })
   if (tag) query.set('tag', tag)
   if (q) query.set('q', q)
+  if (sort) query.set('sort', sort)
   const response = await apiFetch(`/api/articles?${query}`)
   if (!response.ok) {
     throw new Error(`記事の一覧を取得できませんでした(${response.status})`)

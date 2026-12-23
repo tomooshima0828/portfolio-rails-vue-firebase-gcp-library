@@ -112,11 +112,27 @@ describe('fetchArticles', () => {
     expect(sent().path).toBe('/api/articles?page=2&tag=vue&q=Rails')
   })
 
-  // 一覧画面は、絞り込まないとき、ルーターから null を受け取って、そのまま渡す
-  it('タグとキーワードが null の場合、GET /api/articles?page=N で取る', async () => {
+  it('並び順に asc を指定した場合、GET /api/articles?page=N&sort=asc で取る', async () => {
     respond({ articles: [articleSummary], meta }, 200)
 
-    await fetchArticles({ page: 2, tag: null, q: null })
+    await fetchArticles({ page: 2, sort: 'asc' })
+
+    expect(sent().path).toBe('/api/articles?page=2&sort=asc')
+  })
+
+  it('タグとキーワードと並び順を指定した場合、GET /api/articles?page=N&tag=名前&q=キーワード&sort=asc で取る', async () => {
+    respond({ articles: [articleSummary], meta }, 200)
+
+    await fetchArticles({ page: 2, tag: 'vue', q: 'Rails', sort: 'asc' })
+
+    expect(sent().path).toBe('/api/articles?page=2&tag=vue&q=Rails&sort=asc')
+  })
+
+  // 一覧画面は、絞り込まず、新しい順に並べるとき、ルーターから null を受け取って、そのまま渡す
+  it('タグとキーワードと並び順が null の場合、GET /api/articles?page=N で取る', async () => {
+    respond({ articles: [articleSummary], meta }, 200)
+
+    await fetchArticles({ page: 2, tag: null, q: null, sort: null })
 
     expect(sent().path).toBe('/api/articles?page=2')
   })

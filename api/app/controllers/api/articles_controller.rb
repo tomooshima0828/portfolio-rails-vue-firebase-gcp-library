@@ -9,10 +9,10 @@ module Api
     # 指定した ID の記事がないとき、Article.find が投げる例外を受けて、404 を返す
     rescue_from ActiveRecord::RecordNotFound, with: :render_not_found
 
-    # 記事を新しい順に並べ、page で指定したページの記事と、ページの情報を返す。tag を指定したときは、そのタグの記事だけにする。
-    # q を指定したときは、タイトルか本文に q の語をすべて含む記事だけにする
+    # 記事を並べ、page で指定したページの記事と、ページの情報を返す。tag を指定したときは、そのタグの記事だけにする。
+    # q を指定したときは、タイトルか本文に q の語をすべて含む記事だけにする。sort が asc なら古い順、それ以外は新しい順に並べる
     def index
-      render_article_list(filtered_articles.order(created_at: :desc, id: :desc))
+      render_article_list(filtered_articles.order(created_at: sort_direction, id: sort_direction))
     end
 
     def show
@@ -81,6 +81,13 @@ module Api
     def search_words
       q = params[:q]
       q.is_a?(String) ? q.split(/[[:space:]]+/).compact_blank : []
+    end
+
+    # 例:
+    #   ?sort=asc              → :asc(古い順)
+    #   ?sort=desc、sort なし    → :desc(新しい順)
+    def sort_direction
+      params[:sort] == "asc" ? :asc : :desc
     end
 
     # API の外に出す項目。articles にカラムが増えても、ここに足さない限り外に出ない

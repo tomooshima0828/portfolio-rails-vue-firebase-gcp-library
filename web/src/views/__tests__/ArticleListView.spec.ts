@@ -64,16 +64,17 @@ async function notifyAuthState(user: User | null) {
   await flushPromises()
 }
 
-// ページ番号、タグ、キーワードは、本物の画面では router が URL の ?page=、?tag=、?q= から渡す。ここでは props で直接渡す。
-// 省略したものは、1ページ目、絞り込まない(null)にする。
+// ページ番号、タグ、キーワード、並び順は、本物の画面では router が URL の ?page=、?tag=、?q=、?sort= から渡す。ここでは props で直接渡す。
+// 省略したものは、1ページ目、絞り込まない(null)、新しい順(null)にする。
 // RouterLink は、本物の router なしで描けるように、行き先(to)だけを持つ偽物にする
 async function mountView({
   page = 1,
   tag = null,
   q = null,
-}: { page?: number; tag?: string | null; q?: string | null } = {}) {
+  sort = null,
+}: { page?: number; tag?: string | null; q?: string | null; sort?: 'asc' | null } = {}) {
   const wrapper = mount(ArticleListView, {
-    props: { page, tag, q },
+    props: { page, tag, q, sort },
     global: { plugins: [createPinia()], stubs: { RouterLink: RouterLinkStub } },
   })
   // fetchArticles の結果を待つ
@@ -142,7 +143,7 @@ describe('ArticleListView', () => {
 
     await mountView({ page: 2 })
 
-    expect(fetchArticles).toHaveBeenCalledWith({ page: 2, tag: null, q: null })
+    expect(fetchArticles).toHaveBeenCalledWith({ page: 2, tag: null, q: null, sort: null })
   })
 
   it('今のページと全ページ数を表示する', async () => {
@@ -195,7 +196,7 @@ describe('ArticleListView', () => {
     await wrapper.setProps({ page: 3 })
     await flushPromises()
 
-    expect(fetchArticles).toHaveBeenLastCalledWith({ page: 3, tag: null, q: null })
+    expect(fetchArticles).toHaveBeenLastCalledWith({ page: 3, tag: null, q: null, sort: null })
     const items = wrapper.findAll('article')
     expect(items).toHaveLength(1)
     expect(items[0]!.text()).toContain('3ページ目の記事')
@@ -239,7 +240,7 @@ describe('ArticleListView', () => {
     it('受け取ったタグで、記事の一覧を取る', async () => {
       await mountView({ tag: 'rails' })
 
-      expect(fetchArticles).toHaveBeenCalledWith({ page: 1, tag: 'rails', q: null })
+      expect(fetchArticles).toHaveBeenCalledWith({ page: 1, tag: 'rails', q: null, sort: null })
     })
 
     it('絞り込んでいるとき、絞り込んでいるタグと、「タグを外す」のリンクを表示する', async () => {
@@ -280,7 +281,7 @@ describe('ArticleListView', () => {
       await wrapper.setProps({ tag: 'vue' })
       await flushPromises()
 
-      expect(fetchArticles).toHaveBeenLastCalledWith({ page: 1, tag: 'vue', q: null })
+      expect(fetchArticles).toHaveBeenLastCalledWith({ page: 1, tag: 'vue', q: null, sort: null })
       const items = wrapper.findAll('article')
       expect(items).toHaveLength(1)
       expect(items[0]!.text()).toContain('vue の記事')
@@ -326,7 +327,7 @@ describe('ArticleListView', () => {
     it('受け取ったキーワードで記事の一覧を取り、検索の欄にキーワードを入れておく', async () => {
       const wrapper = await mountView({ q: 'N+1' })
 
-      expect(fetchArticles).toHaveBeenCalledWith({ page: 1, tag: null, q: 'N+1' })
+      expect(fetchArticles).toHaveBeenCalledWith({ page: 1, tag: null, q: 'N+1', sort: null })
       expect(wrapper.find<HTMLInputElement>('input[type="search"]').element.value).toBe('N+1')
     })
 
@@ -418,9 +419,93 @@ describe('ArticleListView', () => {
       await wrapper.setProps({ q: 'Vue' })
       await flushPromises()
 
-      expect(fetchArticles).toHaveBeenLastCalledWith({ page: 1, tag: null, q: 'Vue' })
+      expect(fetchArticles).toHaveBeenLastCalledWith({ page: 1, tag: null, q: 'Vue', sort: null })
       expect(wrapper.findAll('article')).toHaveLength(1)
       expect(wrapper.find<HTMLInputElement>('input[type="search"]').element.value).toBe('Vue')
+    })
+  })
+
+  describe('並び順', () => {
+    it('新しい順のとき、「新しい順」は文字だけにし、「古い順」を、タグとキーワードを保った古い順の1ページ目へのリンクにする', async () => {
+      respond(articles, { page: 2, total_pages: 3 })
+
+      const wrapper = await mountView({ page: 2, tag: 'rails', q: 'N+1' })
+
+      expect(wrapper.find('.sort').text()).toContain('新しい順')
+      expect(linkByText(wrapper, '新しい順')).toBeUndefined()
+      expect(linkByText(wrapper, '古い順')?.props('to')).toEqual({
+        path: '/',
+        query: { tag: 'rails', q: 'N+1', sort: 'asc' },
+      })
+    })
+
+    it('古い順のとき、「古い順」は文字だけにし、「新しい順」を、タグとキーワードを保った新しい順の1ページ目へのリンクにする', async () => {
+      respond(articles, { page: 2, total_pages: 3 })
+
+      const wrapper = await mountView({ page: 2, tag: 'rails', q: 'N+1', sort: 'asc' })
+
+      expect(wrapper.find('.sort').text()).toContain('古い順')
+      expect(linkByText(wrapper, '古い順')).toBeUndefined()
+      expect(linkByText(wrapper, '新しい順')?.props('to')).toEqual({
+        path: '/',
+        query: { tag: 'rails', q: 'N+1' },
+      })
+    })
+
+    it('受け取った並び順で、記事の一覧を取る', async () => {
+      await mountView({ sort: 'asc' })
+
+      expect(fetchArticles).toHaveBeenCalledWith({ page: 1, tag: null, q: null, sort: 'asc' })
+    })
+
+    it('古い順のときに検索したとき、並び順を保って移る', async () => {
+      const wrapper = await mountView({ sort: 'asc' })
+
+      await wrapper.find('input[type="search"]').setValue('N+1')
+      await wrapper.find('form').trigger('submit')
+
+      expect(push).toHaveBeenCalledWith({ path: '/', query: { q: 'N+1', sort: 'asc' } })
+    })
+
+    it('記事が1件もない場合、並び順の切り替えを表示しない', async () => {
+      respond([], { total_count: 0, total_pages: 0 })
+
+      const wrapper = await mountView()
+
+      expect(wrapper.find('.sort').exists()).toBe(false)
+    })
+
+    it('古い順のとき、「前へ」「次へ」「タグを外す」「検索を外す」と記事のタグのリンクは、並び順を保つ', async () => {
+      respond([{ ...articles[0]!, tag_names: ['vue'] }], { page: 2, total_pages: 3 })
+
+      const wrapper = await mountView({ page: 2, tag: 'rails', q: 'N+1', sort: 'asc' })
+
+      const to = (text: string) => linkByText(wrapper, text)?.props('to')
+      expect(to('前へ')).toEqual({ path: '/', query: { page: 1, tag: 'rails', q: 'N+1', sort: 'asc' } })
+      expect(to('次へ')).toEqual({ path: '/', query: { page: 3, tag: 'rails', q: 'N+1', sort: 'asc' } })
+      expect(to('タグを外す')).toEqual({ path: '/', query: { q: 'N+1', sort: 'asc' } })
+      expect(to('検索を外す')).toEqual({ path: '/', query: { tag: 'rails', sort: 'asc' } })
+      expect(to('vue')).toEqual({ path: '/', query: { tag: 'vue', sort: 'asc' } })
+    })
+
+    it('古い順で、開いたページに記事がない場合、「1ページ目へ」は、並び順を保つ', async () => {
+      respond([], { page: 5, total_count: 21, total_pages: 2 })
+
+      const wrapper = await mountView({ page: 5, sort: 'asc' })
+
+      expect(linkByText(wrapper, '1ページ目へ')?.props('to')).toEqual({ path: '/', query: { sort: 'asc' } })
+    })
+
+    // 「古い順」を押して / から /?sort=asc に移るとき、router は画面を作り直さず、props の sort だけを変える
+    it('表示中に並び順が変わったとき、その並び順の記事を取り直して表示する', async () => {
+      const wrapper = await mountView()
+      respond([articles[1]!, articles[0]!])
+
+      await wrapper.setProps({ sort: 'asc' })
+      await flushPromises()
+
+      expect(fetchArticles).toHaveBeenLastCalledWith({ page: 1, tag: null, q: null, sort: 'asc' })
+      expect(wrapper.findAll('article')[0]!.text()).toContain('古い記事')
     })
   })
 

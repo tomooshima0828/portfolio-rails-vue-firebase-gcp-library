@@ -13,6 +13,8 @@
   --color-button: #1d4ed8;
   --color-tag: #14233b;
   --color-tag-text: #93c5fd;
+  --color-active-tag: #2b2108;
+  --color-active-tag-text: #fbbf24;
   --color-line: #3a4150;
   --color-input-line: #7d8694;
 
@@ -171,6 +173,14 @@ time + .tags + p {
 /* 「タグで絞り込み中:」の文字との間を空ける */
 .tag {
   margin-left: 6px;
+}
+
+/* 絞り込み中のタグ。「タグで絞り込み中:」のタグと、記事のタグのうち同じ名前のものを、ほかのタグ(青)と見分けられるように、黄色にする */
+.tag,
+.tags .active-tag {
+  color: var(--color-active-tag-text);
+  background: var(--color-active-tag);
+  border-color: var(--color-active-tag-text);
 }
 
 /* フォーム。項目の名前の下に、幅いっぱいの入力欄を置く */

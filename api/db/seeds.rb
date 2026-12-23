@@ -25,12 +25,13 @@ ActiveRecord::Base.transaction do
   # Firebase が発行する uid ではないので、この会員としてログインすることはできない
   member = Member.create!(firebase_uid: "sample-member")
 
+  # タイトルの先頭に、日記に書いた順の番号を付ける(1件目 → "1. 仕様書を先に…")。
   # 投稿日時は、その日の1件目を日本時間の 9:00 とし、同じ日の記事は1分ずつ後にする
   #   2026-10-08 の1件目 → 10/8 9:00、2件目 → 10/8 9:01
-  entries.group_by { |entry| entry[:date] }.each do |date, same_day_entries|
-    same_day_entries.each_with_index do |entry, i|
+  entries.each.with_index(1).group_by { |entry, _number| entry[:date] }.each do |date, same_day_entries|
+    same_day_entries.each_with_index do |(entry, number), i|
       member.articles.create!(
-        title: entry[:title],
+        title: "#{number}. #{entry[:title]}",
         body: entry[:body],
         tag_names: entry[:tags],
         created_at: date.in_time_zone("Asia/Tokyo").change(hour: 9) + i.minutes

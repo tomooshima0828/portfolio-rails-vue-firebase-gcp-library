@@ -3,16 +3,18 @@ require "rails_helper"
 # db/seeds.rb。データをすべて消し、開発の日記(db/seeds/development_log.yml)を、サンプルの会員の記事として作り直す。
 # テスト用の DB は seeds: false で seed を自動では入れないので、ここで明示的に読み込む(bin/rails db:seed と同じメソッド)
 RSpec.describe "サンプルの記事(db/seeds.rb)" do
+  # 番号を付けた後のタイトル(["1. 仕様書を先に…", "2. AI に…", …])。
   # 記事の件数はここから数える。日記を書き足しても、テストを直さなくて済むようにするため
   let(:log_titles) do
-    YAML.safe_load_file(Rails.root.join("db/seeds/development_log.yml"), permitted_classes: [ Date ]).map { |entry| entry["title"] }
+    entries = YAML.safe_load_file(Rails.root.join("db/seeds/development_log.yml"), permitted_classes: [ Date ])
+    entries.map.with_index(1) { |entry, number| "#{number}. #{entry["title"]}" }
   end
 
   def stub_production
     allow(Rails).to receive(:env).and_return(ActiveSupport::EnvironmentInquirer.new("production"))
   end
 
-  it "サンプルの会員を1人と、その会員の記事を、日記に書いた順に、1から始まる ID で作る" do
+  it "サンプルの会員を1人と、その会員の記事を、日記に書いた順に、1から始まる ID と番号の付いたタイトルで作る" do
     Rails.application.load_seed
 
     expect(Member.pluck(:firebase_uid)).to eq([ "sample-member" ])
@@ -57,9 +59,9 @@ RSpec.describe "サンプルの記事(db/seeds.rb)" do
     end
 
     it "途中でエラーが起きた場合、実行する前のデータが残る" do
-      # 2件目の記事はタイトルが空なので、保存でエラーになる
+      # 2件目の記事は本文が空なので、保存でエラーになる
       entry = { date: Date.new(2026, 10, 8), title: "1件目", tags: [ "rails" ], body: "本文" }
-      allow(YAML).to receive(:safe_load_file).and_return([ entry, entry.merge(title: "") ])
+      allow(YAML).to receive(:safe_load_file).and_return([ entry, entry.merge(body: "") ])
 
       expect { Rails.application.load_seed }.to raise_error(ActiveRecord::RecordInvalid)
 

@@ -25,7 +25,7 @@
 | データベース、DB の利用者 | `api_production`、`api`(パスワードで認証する) |
 | 鍵の金庫(Secret Manager) | シークレット `db-password`。中身は利用者 `api` のパスワード。サービス `api` とジョブ `migrate` は版 `1` を使う。#49 でシークレットごと作り直した(3.12) |
 | 表を作るジョブ(Cloud Run) | ジョブ `migrate`。`bin/rails db:migrate` を実行する |
-| サンプルの記事 | 会員 `sample-member`(`firebase_uid`)の記事 45件。`api/db/seeds.rb` を、ジョブ `migrate` の引数を差し替えて入れる(8章) |
+| サンプルの記事 | 会員 `sample-member`(`firebase_uid`)の記事。中身は開発の日記 `api/db/seeds/development_log.yml`。ジョブ `migrate` の引数と環境変数を差し替えて入れる(8章) |
 | 画面の URL(Firebase Hosting) | `https://knowledge-library-prod.web.app`。`/api/**` は Cloud Run のサービス `api` へ転送する(`firebase.json`) |
 | Firebase Auth | ログインの方法は Google。ウェブアプリ `knowledge-library-web` |
 | Rails が信じる Firebase のプロジェクト | Cloud Run の環境変数 `FIREBASE_PROJECT_ID=knowledge-library-prod` |
@@ -1325,24 +1325,26 @@ gcloud run jobs execute migrate \
 - **同じ例外が2件に数えられないかは、まだ確認していない**:Rails は、処理されなかった例外を、エラーの報告とは別に `FATAL` のログとしても書く(`ActionDispatch::DebugExceptions`)。このログのスタックトレースを Error Reporting が読むと、1回の例外が2件に数えられる。7.4 のジョブはリクエストを通らないので、この確認には使えない。本番のリクエストで初めて例外が起きたときに件数を見て、2件になっていたら、新しい Issue で対処する
 - **logger を通らない出力は JSON にならない**:Puma の起動の行(`* Listening on ...` など)は、logger を通らず STDOUT に直接書かれる。Cloud Logging では `textPayload` に入り、重大度は付かない。ジョブ `migrate` の表の変更の出力(`== CreateMembers: migrated` など)も、`puts` で直接書かれるので JSON にならない。この出力は、3.13 のとおり、ログに見えていない
 
-## 8. サンプルの記事(#56)
+## 8. サンプルの記事(#56、#81)
 
-記事の一覧のページ分けを本番で確かめるため、また、ポートフォリオを見る人が読む記事として、サンプルの記事 45件を本番の DB に入れる。記事の中身は `api/db/seeds.rb` にある。仕様は [docs/specs/056-paginate-articles.md](specs/056-paginate-articles.md)。
+ポートフォリオを見る人が読む記事として、開発の日記を本番の DB に入れる。日記は `api/db/seeds/development_log.yml` に書き、`api/db/seeds.rb` が読み込んで記事にする。仕様は [docs/specs/081-development-history-seeds.md](specs/081-development-history-seeds.md)。
 
-新しいジョブは作らず、ジョブ `migrate` を、引数を差し替えて1回実行する(7.4 のエラーの確認と同じ方法)。引数の差し替えはその1回の実行だけに効き、ジョブの設定は変わらない。ジョブ `migrate` は自動デプロイで常に最新のイメージに替わるので、`db/seeds.rb` の最新の版で実行できる。
+> **注意**:`db:seed` は、会員、記事、タグ、ブックマークを**すべて消して**から作り直す。サイトを見た人が書いた記事とブックマークも消える。
 
-この章には、手順と確かめ方を書く。#56 の実行の結果は、PR のコメントに残す。
+新しいジョブは作らず、ジョブ `migrate` を、引数と環境変数を差し替えて1回実行する。差し替えはその1回の実行だけに効き、ジョブの設定は変わらない。日記を書き足して本番に反映するたびに、この章の手順を行う。
 
-### 8.1 前提を確かめる
+この章には、手順と確認の方法を書く。実行の結果は、それぞれの PR のコメントに残す。
 
-#56 の PR のマージ後の自動デプロイが終わり、ジョブ `migrate` のイメージが、マージしたコミットの版になっていることを確かめる。
+### 8.1 前提を確認する
+
+日記を書き足した PR のマージ後の自動デプロイが終わり、ジョブ `migrate` のイメージが、マージしたコミットの版になっていることを確認する。
 
 ```bash
 P=knowledge-library-prod
 R=asia-northeast1
 # タグ(イメージの名前の : の後ろ)が、main の最新のコミットの短い ID と同じになっていればよい
 gcloud run jobs describe migrate --region=$R --project=$P --format='value(spec.template.spec.template.spec.containers[0].image)'
-git log origin/main --oneline -1
+git fetch origin && git log origin/main --oneline -1
 ```
 
 ### 8.2 seed を実行する
@@ -1351,28 +1353,41 @@ git log origin/main --oneline -1
 
 1. Cloud Run の「ジョブ」で、`migrate` を開く
 2. 「実行」の横の ▾ を開き、「オーバーライドを使用して実行」を選ぶ(同じメニューの「遅延実行」は選ばない)
-3. コンテナの引数を、`./bin/rails` と `db:seed` の2つに差し替えて、実行する
+3. 次の2つを差し替えて、実行する
+
+   | 項目 | 値 |
+   |---|---|
+   | コンテナの引数 | `./bin/rails` と `db:seed` の2つ |
+   | 環境変数 | 名前 `ALLOW_SEED_IN_PRODUCTION`、値 `1` を追加する。すでにある環境変数は変えない |
+
 4. 実行の一覧で、その実行が成功するまで待つ
 
 同じことを gcloud で行うコマンドは、次のとおり。
 
 ```bash
-gcloud run jobs execute migrate --region=$R --project=$P --wait --args=./bin/rails,db:seed
+gcloud run jobs execute migrate --region=$R --project=$P --wait \
+  --args=./bin/rails,db:seed \
+  --update-env-vars=ALLOW_SEED_IN_PRODUCTION=1
 ```
 
 ### 8.3 確認する
 
 ```bash
-# total_count が、もとの件数に 45 を足した数になっていればよい(#56 の時点では、もとの2件と合わせて 47件、total_pages は 3)
+# 日記の件数(main の最新の版)
+git show origin/main:api/db/seeds/development_log.yml | grep -c '^- date:'
+# total_count が、日記の件数と同じになっていればよい
 curl -s "https://knowledge-library-prod.web.app/api/articles?page=1" | ruby -rjson -e 'puts JSON.parse(STDIN.read)["meta"]'
 # 実行の一覧。いちばん上の実行が成功していればよい
 gcloud run jobs executions list --job=migrate --region=$R --project=$P --limit=3
 ```
 
-ブラウザで本番の一覧画面を開き、「1 / 3 ページ」と表示され、「次へ」で2ページ目に移れることを確かめる(仕様書の AC-29)。
+ブラウザで本番の一覧画面を開き、日記の最後の記事が先頭に表示されることを確認する。
 
 ### 8.4 注意点
 
-- **2回実行しても、記事は増えない**:`db/seeds.rb` は、会員を `firebase_uid`、記事をタイトルで探し、なければ作る。誤って2回実行しても、重複しない。すでにある記事の中身は書き換えない
-- **Cloud SQL を作り直したときは、8.2 をもう一度実行する**:表を作るジョブ(`db:migrate`)の後に実行すれば、同じ記事が戻る。投稿日時は、実行した日を基準に、1日ずつずらして作られる
+- **環境変数を付けないと、実行は失敗する**:`ALLOW_SEED_IN_PRODUCTION=1` がなければ、何も消さずに止まる。間違って実行したときに、データを消さないため。ジョブの設定そのものには、この環境変数を追加しない
+- **途中で失敗しても、データは残る**:消す処理と作る処理は1つのトランザクションなので、失敗すると、実行する前の状態に戻る
+- **ログイン中の人は、そのまま使える**:会員の行は消えるが、Firebase のアカウントは消えない。その人が次に API を呼ぶと、会員の行が新しく作られる
+- **記事の URL は変わらない**:日記の末尾に書き足す限り、同じ記事には同じ ID が付く。途中に差し込むと、その後ろの記事の ID がずれる
+- **Cloud SQL を作り直したときは、8.2 をもう一度実行する**:表を作るジョブ(`db:migrate`)の後に実行すれば、同じ記事が、同じ ID と投稿日時で戻る
 - **サンプルの記事は、画面から編集・削除できない**:会員 `sample-member` の `firebase_uid` は Firebase が発行したものではないので、この会員としてログインすることはできない

@@ -184,6 +184,7 @@ rack-cors は使わない。画面と API が同じオリジンになるため([
 │   │   └── tasks/              # 計測用の記事を入れる rake タスク
 │   ├── script/performance/     # 計測用の SQL
 │   └── spec/                   # RSpec
+│
 ├── web/                        # Vue 3 SPA
 │   └── src/                    # テスト(Vitest)は、各ディレクトリの __tests__/ に置く
 │       ├── api/                # Rails API の呼び出し
@@ -192,12 +193,14 @@ rack-cors は使わない。画面と API が同じオリジンになるため([
 │       ├── stores/             # ログイン状態の管理(Pinia)
 │       ├── utils/              # 共通の関数
 │       └── views/              # 画面(一覧、詳細、投稿、編集、ブックマーク)
+│
 ├── docs/
 │   ├── adr/                    # 技術選定・設計判断の記録
 │   ├── measurements/           # 性能の計測の記録
 │   ├── notes/                  # 学習ノート、ERD
 │   ├── specs/                  # タスクごとの仕様書
 │   └── sprints/                # スプリントの記録(2026-12-04 まで)
+│
 ├── .github/
 │   ├── workflows/              # CI(ci.yml)、自動デプロイ(deploy.yml)
 │   └── pull_request_template.md

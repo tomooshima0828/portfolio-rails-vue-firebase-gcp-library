@@ -57,6 +57,15 @@ a {
   color: var(--color-link);
 }
 
+/* 記事のタイトルは、下線をなくし、ホバーしたときだけ出す */
+h2 a {
+  text-decoration: none;
+}
+
+h2 a:hover {
+  text-decoration: underline;
+}
+
 /* エラーの文。form + ul は、投稿画面と編集画面で、フォームのすぐ後に出る項目ごとのエラー */
 [role='alert'],
 form + ul {
@@ -74,8 +83,13 @@ form + ul {
   white-space: nowrap;
 }
 
-/* ヘッダー。サービス名を左に、ほかを右に置く */
+/* ヘッダー。サービス名を左に、ほかを右に置く。スクロールしても、画面の上に固定する。
+   背景の色を付けないと、下を通る記事が透けて見える */
 header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--color-background);
   display: flex;
   flex-wrap: wrap;
   gap: 8px 16px;
@@ -92,6 +106,23 @@ header .site-name {
   margin-right: auto;
   color: var(--color-heading);
   font-size: 1.1rem;
+}
+
+/* スマートフォンの幅でも、ヘッダーを1行に収める */
+@media (max-width: 480px) {
+  header {
+    gap: 6px;
+  }
+
+  header .site-name {
+    font-size: 1rem;
+  }
+
+  header button,
+  header .button {
+    padding: 4px 8px;
+    font-size: 0.8125rem;
+  }
 }
 
 /* 記事。1件ずつカードに入れる */
@@ -163,25 +194,50 @@ textarea {
   resize: vertical;
 }
 
-/* ボタン。送信のボタンだけを塗り、ほかは枠線だけにする */
-button {
+/* 「前へ」、ページの表示、「次へ」を中央に置く(横並びの指定は、各画面の <style scoped> にある) */
+.pagination {
+  justify-content: center;
+  align-items: center;
+  margin: 24px 0;
+}
+
+/* ボタンと、ボタンの形にするリンク(class="button")。
+   送信のボタンと、class="button-primary" のリンク(「記事を書く」「ブックマーク」など)だけを塗り、ほかは枠線だけにする */
+button,
+.button {
+  display: inline-block;
   padding: 6px 14px;
   color: var(--color-text);
   background: transparent;
   border: 1px solid var(--color-input-line);
   border-radius: 6px;
   font: inherit;
+  text-decoration: none;
   cursor: pointer;
 }
 
-button[type='submit'] {
+button:hover:enabled,
+.button:hover {
+  border-color: var(--color-link);
+}
+
+button[type='submit'],
+.button-primary {
   color: #ffffff;
   background: var(--color-button);
   border-color: var(--color-link);
 }
 
-/* 詳細画面の「編集」リンクと「削除」ボタンの間を空ける */
-article a + button {
+/* ヘッダーの「一覧に戻る」。同じ場所に出る「ブックマーク」と見分けられるように、タグと同じ色にする */
+.button-back {
+  color: var(--color-tag-text);
+  background: var(--color-tag);
+  border-color: var(--color-link);
+}
+
+/* 詳細画面の「編集」と「削除」、投稿画面の「投稿する」と「キャンセル」の間を空ける */
+article a + button,
+form button + .button {
   margin-left: 12px;
 }
 

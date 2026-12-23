@@ -18,7 +18,9 @@ vi.mock('@/firebase', () => ({ auth: { name: 'fake-auth' } }))
 
 // 画面を移す頼み(router.push)を受け取る偽物(ArticleNewView.spec.ts と同じ)
 const push = vi.hoisted(() => vi.fn())
-vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
+// 今開いている画面(useRoute が返すもの)の偽物。テストごとに path を変える
+const route = vi.hoisted(() => ({ path: '/' }))
+vi.mock('vue-router', () => ({ useRouter: () => ({ push }), useRoute: () => route }))
 
 // ストアが onAuthStateChanged に登録した関数を呼んで、Firebase からの知らせを再現する
 async function notifyAuthState(user: User | null) {
@@ -40,6 +42,11 @@ function bookmarksLink(wrapper: VueWrapper) {
   return wrapper.findAllComponents(RouterLinkStub).find((link) => link.text() === 'ブックマーク')
 }
 
+// ヘッダーの「一覧に戻る」リンク
+function backToListLink(wrapper: VueWrapper) {
+  return wrapper.findAllComponents(RouterLinkStub).find((link) => link.text() === '一覧に戻る')
+}
+
 // ヘッダーのサービス名のリンク
 function siteNameLink(wrapper: VueWrapper) {
   return wrapper.findAllComponents(RouterLinkStub).find((link) => link.text() === 'Knowledge Library')
@@ -50,6 +57,7 @@ const member = { uid: 'uid-1' } as User
 describe('App', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    route.path = '/'
   })
 
   it('ログインの状態に関係なく、一覧画面へのリンク「Knowledge Library」を出す', async () => {
@@ -114,6 +122,17 @@ describe('App', () => {
     await notifyAuthState(member)
 
     expect(bookmarksLink(wrapper)?.props('to')).toBe('/bookmarks')
+    expect(backToListLink(wrapper)).toBeUndefined()
+  })
+
+  it('ブックマークの一覧の画面を開いているとき、「ブックマーク」の代わりに、一覧画面への「一覧に戻る」リンクを出す', async () => {
+    route.path = '/bookmarks'
+    const wrapper = mountApp()
+
+    await notifyAuthState(member)
+
+    expect(backToListLink(wrapper)?.props('to')).toBe('/')
+    expect(bookmarksLink(wrapper)).toBeUndefined()
   })
 
   it('未ログインのときと、ログイン状態の確認中は、「ブックマーク」リンクを出さない', async () => {

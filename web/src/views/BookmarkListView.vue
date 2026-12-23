@@ -68,13 +68,11 @@ watch(
       </article>
       <!-- 記事を表示しているときだけ、ページの表示と「前へ」「次へ」を出す -->
       <nav v-if="articles.length > 0" class="pagination" aria-label="ページ">
-        <RouterLink v-if="meta.page > 1" :to="bookmarksRoute(meta.page - 1)">前へ</RouterLink>
+        <RouterLink v-if="meta.page > 1" class="button" :to="bookmarksRoute(meta.page - 1)">前へ</RouterLink>
         <span>{{ meta.page }} / {{ meta.total_pages }} ページ</span>
-        <RouterLink v-if="meta.page < meta.total_pages" :to="bookmarksRoute(meta.page + 1)">次へ</RouterLink>
+        <RouterLink v-if="meta.page < meta.total_pages" class="button" :to="bookmarksRoute(meta.page + 1)">次へ</RouterLink>
       </nav>
     </template>
-    <!-- 取れなかったときも出すので、上の v-if の外に置く(詳細画面と同じ) -->
-    <RouterLink to="/">一覧に戻る</RouterLink>
   </section>
 </template>
 

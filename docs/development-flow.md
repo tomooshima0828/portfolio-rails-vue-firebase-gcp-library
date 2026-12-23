@@ -147,6 +147,7 @@ GitHub Projects のボードで、2週間ごとのスプリントとして進め
 | 仕様書 | `docs/specs/Issue番号(3桁)-名前.md` | `docs/specs/014-articles-api.md` |
 | ADR | `docs/adr/NNNN-名前.md`(4桁連番) | `docs/adr/0001-database-hosting.md` |
 | スプリントの記録 | `docs/sprints/NNN.md`(3桁連番) | `docs/sprints/001.md` |
+| 計測の記録 | `docs/measurements/Issue番号(3桁)-名前.md` | `docs/measurements/061-articles-index.md` |
 | 機能のブランチ | `feature/Issue番号-名前` | `feature/14-articles-api` |
 | セットアップ・設定のブランチ | `chore/Issue番号-名前` | `chore/11-rails-new` |
 | 修正のブランチ | `fix/Issue番号-名前` | `fix/15-title-validation` |

@@ -10,9 +10,10 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_20_114612) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_053237) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+  enable_extension "pg_trgm"
 
   create_table "article_tags", force: :cascade do |t|
     t.bigint "article_id", null: false
@@ -30,7 +31,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_20_114612) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.integer "bookmarks_count", default: 0, null: false
+    t.index ["created_at", "id"], name: "index_articles_on_created_at_and_id"
     t.index ["member_id"], name: "index_articles_on_member_id"
+    t.index ["title", "body"], name: "index_articles_on_title_and_body", opclass: :gin_trgm_ops, using: :gin
   end
 
   create_table "bookmarks", force: :cascade do |t|

@@ -47,10 +47,13 @@ async function signOut() {
 </template>
 
 <style scoped>
-/* ローカルの画面だと一目で分かるように、目立つ色にする */
+/* ローカルの画面だと一目で分かるように、ほかで使わない黄色の枠と文字にする */
 .env-label {
-  color: black;
-  background: yellow;
+  padding: 0 10px;
+  color: #fbbf24;
+  border: 1px solid #fbbf24;
+  border-radius: 999px;
+  font-size: 0.75rem;
 }
 
 /* 今開いている画面へのリンクを、太字にし、下線と、ホバーしたときの指の形のカーソルをなくす。

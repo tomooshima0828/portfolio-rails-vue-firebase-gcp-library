@@ -68,6 +68,7 @@ async function submit() {
         <input v-model="tags" name="tags" placeholder="rails, vue" />
       </label>
       <button type="submit" :disabled="submitting">投稿する</button>
+      <RouterLink to="/" class="button">キャンセル</RouterLink>
     </form>
     <ul v-if="fieldErrorMessages.length > 0">
       <li v-for="message in fieldErrorMessages" :key="message">{{ message }}</li>

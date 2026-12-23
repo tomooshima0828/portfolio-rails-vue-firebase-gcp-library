@@ -125,12 +125,12 @@ async function remove() {
       <p v-if="bookmarkError" role="alert">{{ bookmarkError }}</p>
       <p class="body">{{ article.body }}</p>
       <div v-if="isMine">
-        <RouterLink :to="`/articles/${article.id}/edit`">編集</RouterLink>
+        <RouterLink :to="`/articles/${article.id}/edit`" class="button">編集</RouterLink>
         <button type="button" @click="remove">削除</button>
       </div>
       <p v-if="deleteError" role="alert">{{ deleteError }}</p>
     </article>
-    <RouterLink to="/">一覧に戻る</RouterLink>
+    <RouterLink to="/" class="button">一覧に戻る</RouterLink>
   </section>
 </template>
 

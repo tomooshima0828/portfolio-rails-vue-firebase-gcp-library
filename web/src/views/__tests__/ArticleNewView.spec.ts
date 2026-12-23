@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
+import { config, flushPromises, mount, RouterLinkStub, type VueWrapper } from '@vue/test-utils'
 
 import { createArticle } from '@/api/articles'
 import ArticleNewView from '../ArticleNewView.vue'
@@ -11,6 +11,9 @@ vi.mock('@/api/articles', () => ({ createArticle: vi.fn() }))
 // vi.mock は import より先に動くので、偽物は vi.hoisted で先に作っておく
 const push = vi.hoisted(() => vi.fn())
 vi.mock('vue-router', () => ({ useRouter: () => ({ push }) }))
+
+// RouterLink は、本物の router なしで描けるように、行き先(to)だけを持つ偽物にする
+config.global.stubs = { RouterLink: RouterLinkStub }
 
 const article = {
   id: 1,
@@ -46,6 +49,14 @@ describe('ArticleNewView', () => {
     expect(title.attributes('required')).toBeDefined()
     expect(title.attributes('maxlength')).toBe('100')
     expect(wrapper.find('textarea[name="body"]').attributes('required')).toBeDefined()
+  })
+
+  it('一覧画面への「キャンセル」リンクを表示する', () => {
+    const wrapper = mount(ArticleNewView)
+
+    const cancel = wrapper.findComponent(RouterLinkStub)
+    expect(cancel.exists() && cancel.text()).toBe('キャンセル')
+    expect(cancel.props('to')).toBe('/')
   })
 
   it('記事が保存されたとき、一覧画面に移る', async () => {

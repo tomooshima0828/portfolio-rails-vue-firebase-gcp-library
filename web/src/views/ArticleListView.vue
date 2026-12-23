@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 
 import { fetchArticles, type ArticleSummary, type PageMeta } from '@/api/articles'
 import BookmarkIcon from '@/components/BookmarkIcon.vue'
+import PlusIcon from '@/components/PlusIcon.vue'
 import { useAuthStore } from '@/stores/auth'
 
 // router が、URL の ?page= を数にして props の page として、?tag= を props の tag として、?q= を props の q として渡す。
@@ -82,7 +83,7 @@ watch(
 <template>
   <section>
     <h1>記事の一覧</h1>
-    <RouterLink v-if="authStore.user" to="/articles/new">記事を書く</RouterLink>
+    <RouterLink v-if="authStore.user" to="/articles/new" class="button button-primary"><PlusIcon />記事を書く</RouterLink>
     <!-- Enter キーでも送れるように form にする。.prevent で、ページの再読み込み(ブラウザの標準の送信)を止める -->
     <form @submit.prevent="search">
       <input v-model="keyword" type="search" aria-label="キーワード" />
@@ -113,9 +114,9 @@ watch(
       </article>
       <!-- 記事を表示しているときだけ、ページの表示と「前へ」「次へ」を出す -->
       <nav v-if="articles.length > 0" class="pagination" aria-label="ページ">
-        <RouterLink v-if="meta.page > 1" :to="listRoute({ page: meta.page - 1, tag, q })">前へ</RouterLink>
+        <RouterLink v-if="meta.page > 1" class="button" :to="listRoute({ page: meta.page - 1, tag, q })">前へ</RouterLink>
         <span>{{ meta.page }} / {{ meta.total_pages }} ページ</span>
-        <RouterLink v-if="meta.page < meta.total_pages" :to="listRoute({ page: meta.page + 1, tag, q })">次へ</RouterLink>
+        <RouterLink v-if="meta.page < meta.total_pages" class="button" :to="listRoute({ page: meta.page + 1, tag, q })">次へ</RouterLink>
       </nav>
     </template>
   </section>

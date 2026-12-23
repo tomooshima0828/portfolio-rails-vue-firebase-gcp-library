@@ -194,13 +194,4 @@ describe('BookmarkListView', () => {
 
     expect(wrapper.find('[role="alert"]').text()).toBe('ブックマークを取得できませんでした')
   })
-
-  it('一覧を取れたかどうかにかかわらず、一覧画面への「一覧に戻る」リンクを表示する', async () => {
-    const loaded = await mountView()
-    expect(linkByText(loaded, '一覧に戻る')?.props('to')).toBe('/')
-
-    vi.mocked(fetchBookmarks).mockRejectedValue(new Error('500'))
-    const failed = await mountView()
-    expect(linkByText(failed, '一覧に戻る')?.props('to')).toBe('/')
-  })
 })

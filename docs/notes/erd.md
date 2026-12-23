@@ -68,5 +68,5 @@ erDiagram
 - **タグは多対多**:記事1件に複数のタグが付き、タグ1つは複数の記事に付く。多対多は、2つのテーブルを直接つなげないので、間に `article_tags` を置く
 - **ブックマークも、会員と記事の多対多**:`bookmarks` が間をつなぐ。会員1人は記事を0件以上ブックマークでき、記事1件は0人以上の会員にブックマークされる
 - **ブックマークの数は、`articles` にも持つ(counter cache)**:`articles.bookmarks_count` は、Rails が `bookmarks` の行を足すたびに1増やし、消すたびに1減らす。一覧画面で記事ごとに `bookmarks` の行を数える SQL を実行せずに、数を表示するため(Issue #59)
-- **サムネイル画像**:Active Storage が、自分のテーブル(`active_storage_blobs`、`active_storage_attachments` など)を作って画像とのつながりを持つ。そのため、`articles` にカラムは足さない見込み(フェーズ3)
-- **コメントとリアクション**:PostgreSQL ではなく Firestore に置く([architecture.md](../architecture.md) の「機能一覧」)。Firestore の文書が、PostgreSQL の記事の `id` と、会員の Firebase の uid を持って、記事と会員を指す見込み(フェーズ4)。2つのデータベースをまたぐので、外部キーで守ることはできない
+- **サムネイル画像**:Active Storage が、自分のテーブル(`active_storage_blobs`、`active_storage_attachments` など)を作って画像とのつながりを持つ。そのため、`articles` にカラムは足さない見込み(フェーズ5、Issue #60)
+- **コメントとリアクション**:PostgreSQL ではなく Firestore に置く([architecture.md](../architecture.md) の「機能一覧」)。Firestore の文書が、PostgreSQL の記事の `id` と、会員の Firebase の uid を持って、記事と会員を指す見込み(フェーズ5)。2つのデータベースをまたぐので、外部キーで守ることはできない

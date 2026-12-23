@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 import { deleteArticle, fetchArticle, type Article } from '@/api/articles'
 import { createBookmark, deleteBookmark, fetchBookmarked } from '@/api/bookmarks'
 import { fetchMe } from '@/api/me'
+import BookmarkIcon from '@/components/BookmarkIcon.vue'
 import { useAuthStore } from '@/stores/auth'
 
 // router が、URL の :id を props の id として渡す(router の props: true)
@@ -116,9 +117,10 @@ async function remove() {
           <RouterLink :to="{ path: '/', query: { tag: name } }">{{ name }}</RouterLink>
         </li>
       </ul>
-      <p>ブックマーク {{ article.bookmarks_count }}</p>
+      <!-- 画面には、アイコンと数だけが見える(一覧画面と同じ) -->
+      <p><BookmarkIcon /><span class="visually-hidden">ブックマーク </span>{{ article.bookmarks_count }}</p>
       <button v-if="bookmarked !== null" type="button" @click="toggleBookmark">
-        {{ bookmarked ? 'ブックマークを外す' : 'ブックマークする' }}
+        <BookmarkIcon />{{ bookmarked ? 'ブックマークを外す' : 'ブックマークする' }}
       </button>
       <p v-if="bookmarkError" role="alert">{{ bookmarkError }}</p>
       <p class="body">{{ article.body }}</p>

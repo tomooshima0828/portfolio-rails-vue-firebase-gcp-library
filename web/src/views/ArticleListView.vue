@@ -3,6 +3,7 @@ import { shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { fetchArticles, type ArticleSummary, type PageMeta } from '@/api/articles'
+import BookmarkIcon from '@/components/BookmarkIcon.vue'
 import { useAuthStore } from '@/stores/auth'
 
 // router が、URL の ?page= を数にして props の page として、?tag= を props の tag として、?q= を props の q として渡す。
@@ -107,7 +108,8 @@ watch(
             <RouterLink :to="{ path: '/', query: { tag: name } }">{{ name }}</RouterLink>
           </li>
         </ul>
-        <p>ブックマーク {{ article.bookmarks_count }}</p>
+        <!-- 画面には、アイコンと数だけが見える。「ブックマーク」の文字は、読み上げソフトに何の数かを伝えるために残す -->
+        <p><BookmarkIcon /><span class="visually-hidden">ブックマーク </span>{{ article.bookmarks_count }}</p>
       </article>
       <!-- 記事を表示しているときだけ、ページの表示と「前へ」「次へ」を出す -->
       <nav v-if="articles.length > 0" class="pagination" aria-label="ページ">

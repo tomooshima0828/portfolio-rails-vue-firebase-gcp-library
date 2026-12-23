@@ -29,6 +29,7 @@ async function signOut() {
 
 <template>
   <header>
+    <RouterLink to="/" class="site-name">Knowledge Library</RouterLink>
     <p v-if="isDevelopment" class="env-label">Development</p>
     <!-- ログイン状態の確認が終わるまでは、ボタンを出さない -->
     <template v-if="authStore.authStateReady">
@@ -46,9 +47,13 @@ async function signOut() {
 </template>
 
 <style scoped>
-/* ローカルの画面だと一目で分かるように、目立つ色にする */
+/* ローカルの画面だと一目で分かるように、ほかで使わない黄色の枠と文字にする */
 .env-label {
-  background: yellow;
+  padding: 0 10px;
+  color: #fbbf24;
+  border: 1px solid #fbbf24;
+  border-radius: 999px;
+  font-size: 0.75rem;
 }
 
 /* 今開いている画面へのリンクを、太字にし、下線と、ホバーしたときの指の形のカーソルをなくす。
@@ -57,5 +62,13 @@ async function signOut() {
   font-weight: bold;
   text-decoration: none;
   cursor: default;
+}
+
+/* サービス名は、一覧画面でも押せる見た目のままにする。絞り込んだ一覧(/?q=語 など)から、絞り込みのない一覧に戻るために使う。
+   上の .router-link-exact-active の cursor を上書きするので、その後に書く */
+.site-name {
+  font-weight: bold;
+  text-decoration: none;
+  cursor: pointer;
 }
 </style>

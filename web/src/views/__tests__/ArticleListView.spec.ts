@@ -250,6 +250,16 @@ describe('ArticleListView', () => {
       expect(linkByText(wrapper, 'タグを外す')?.props('to')).toEqual({ path: '/', query: {} })
     })
 
+    // active-tag は、main.css で黄色にするクラス
+    it('絞り込んでいるとき、記事のタグのうち、絞り込んでいるタグだけに active-tag を付ける', async () => {
+      respond([{ ...articles[0]!, tag_names: ['rails', 'vue'] }])
+
+      const wrapper = await mountView({ tag: 'rails' })
+
+      expect(linkByText(wrapper, 'rails')?.classes()).toContain('active-tag')
+      expect(linkByText(wrapper, 'vue')?.classes()).not.toContain('active-tag')
+    })
+
     it('絞り込んでいないとき、「タグを外す」のリンクを表示しない', async () => {
       const wrapper = await mountView()
 

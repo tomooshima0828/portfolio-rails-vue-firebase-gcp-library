@@ -125,10 +125,10 @@ watch(
         <h2><RouterLink :to="`/articles/${article.id}`">{{ article.title }}</RouterLink></h2>
         <p>{{ article.excerpt }}</p>
         <time :datetime="article.created_at">{{ formatDate(article.created_at) }}</time>
-        <!-- タグを押すと、並び順を保ち、そのタグで絞り込んだ一覧に移る -->
+        <!-- タグを押すと、並び順を保ち、そのタグで絞り込んだ一覧に移る。絞り込み中のタグには、active-tag を付けて色を変える -->
         <ul v-if="article.tag_names.length > 0" class="tags">
           <li v-for="name in article.tag_names" :key="name">
-            <RouterLink :to="listRoute({ tag: name, sort })">{{ name }}</RouterLink>
+            <RouterLink :to="listRoute({ tag: name, sort })" :class="{ 'active-tag': name === tag }">{{ name }}</RouterLink>
           </li>
         </ul>
         <!-- 画面には、アイコンと数だけが見える。「ブックマーク」の文字は、読み上げソフトに何の数かを伝えるために残す -->

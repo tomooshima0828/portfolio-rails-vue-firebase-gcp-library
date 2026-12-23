@@ -109,7 +109,7 @@ function listViewProps() {
   return props(route)
 }
 
-describe('一覧画面に渡すページ番号とタグとキーワード', () => {
+describe('一覧画面に渡すページ番号とタグとキーワードと並び順', () => {
   beforeEach(async () => {
     fakeAuth.authStateReady.mockResolvedValue(undefined)
     await router.push('/articles/1')
@@ -118,85 +118,107 @@ describe('一覧画面に渡すページ番号とタグとキーワード', () =
   it('/?page=2 を開いたとき、一覧画面にページ番号 2 を渡す', async () => {
     await router.push('/?page=2')
 
-    expect(listViewProps()).toEqual({ page: 2, tag: null, q: null })
+    expect(listViewProps()).toEqual({ page: 2, tag: null, q: null, sort: null })
   })
 
   it('/ を開いたとき、一覧画面にページ番号 1 を渡す', async () => {
     await router.push('/')
 
-    expect(listViewProps()).toEqual({ page: 1, tag: null, q: null })
+    expect(listViewProps()).toEqual({ page: 1, tag: null, q: null, sort: null })
   })
 
   it('page が数でない場合(/?page=abc)、一覧画面にページ番号 1 を渡す', async () => {
     await router.push('/?page=abc')
 
-    expect(listViewProps()).toEqual({ page: 1, tag: null, q: null })
+    expect(listViewProps()).toEqual({ page: 1, tag: null, q: null, sort: null })
   })
 
   it('/?tag=rails を開いたとき、一覧画面にタグ rails を渡す', async () => {
     await router.push('/?tag=rails')
 
-    expect(listViewProps()).toEqual({ page: 1, tag: 'rails', q: null })
+    expect(listViewProps()).toEqual({ page: 1, tag: 'rails', q: null, sort: null })
   })
 
   it('/?page=2&tag=rails を開いたとき、一覧画面にページ番号 2 とタグ rails を渡す', async () => {
     await router.push('/?page=2&tag=rails')
 
-    expect(listViewProps()).toEqual({ page: 2, tag: 'rails', q: null })
+    expect(listViewProps()).toEqual({ page: 2, tag: 'rails', q: null, sort: null })
   })
 
   it('tag が空の場合(/?tag=)、一覧画面にタグとして null を渡す', async () => {
     await router.push('/?tag=')
 
-    expect(listViewProps()).toEqual({ page: 1, tag: null, q: null })
+    expect(listViewProps()).toEqual({ page: 1, tag: null, q: null, sort: null })
   })
 
   // 一覧画面と詳細画面のタグのリンクは、この形で行き先を作る。router が変換した URL を、元のタグに読み戻せることを確かめる
   it('日本語や & を含むタグへのリンクで開いたとき、一覧画面に元のタグを渡す', async () => {
     await router.push({ path: '/', query: { tag: 'a&b テスト' } })
 
-    expect(listViewProps()).toEqual({ page: 1, tag: 'a&b テスト', q: null })
+    expect(listViewProps()).toEqual({ page: 1, tag: 'a&b テスト', q: null, sort: null })
   })
 
   // 絞り込みは1つのタグだけ。画面がこの URL を作ることはないので、手で打った場合は絞り込まない
   it('tag が複数ある場合(/?tag=a&tag=b)、一覧画面にタグとして null を渡す', async () => {
     await router.push('/?tag=a&tag=b')
 
-    expect(listViewProps()).toEqual({ page: 1, tag: null, q: null })
+    expect(listViewProps()).toEqual({ page: 1, tag: null, q: null, sort: null })
   })
 
   // URL の %2B は、+ に戻して渡す。戻さないと、一覧画面の欄に %2B と出る
   it('/?q=N%2B1 を開いたとき、一覧画面にキーワード N+1 を渡す', async () => {
     await router.push('/?q=N%2B1')
 
-    expect(listViewProps()).toEqual({ page: 1, tag: null, q: 'N+1' })
+    expect(listViewProps()).toEqual({ page: 1, tag: null, q: 'N+1', sort: null })
   })
 
   it('/?page=2&tag=rails&q=Rails を開いたとき、一覧画面にページ番号とタグとキーワードを渡す', async () => {
     await router.push('/?page=2&tag=rails&q=Rails')
 
-    expect(listViewProps()).toEqual({ page: 2, tag: 'rails', q: 'Rails' })
+    expect(listViewProps()).toEqual({ page: 2, tag: 'rails', q: 'Rails', sort: null })
   })
 
   // 一覧画面で検索したときは、この形で行き先を作る。router が変換した URL を、元のキーワードに読み戻せることを確かめる
   it('日本語や空白や & や # を含むキーワードで開いたとき、一覧画面に元のキーワードを渡す', async () => {
     await router.push({ path: '/', query: { q: 'N+1 &#テスト' } })
 
-    expect(listViewProps()).toEqual({ page: 1, tag: null, q: 'N+1 &#テスト' })
+    expect(listViewProps()).toEqual({ page: 1, tag: null, q: 'N+1 &#テスト', sort: null })
   })
 
   it('q が空の場合(/?q=)、一覧画面にキーワードとして null を渡す', async () => {
     await router.push('/?q=')
 
-    expect(listViewProps()).toEqual({ page: 1, tag: null, q: null })
+    expect(listViewProps()).toEqual({ page: 1, tag: null, q: null, sort: null })
   })
 
   // 画面がこの URL を作ることはないので、手で打った場合は絞り込まない
   it('q が複数ある場合(/?q=a&q=b)、一覧画面にキーワードとして null を渡す', async () => {
     await router.push('/?q=a&q=b')
 
-    expect(listViewProps()).toEqual({ page: 1, tag: null, q: null })
+    expect(listViewProps()).toEqual({ page: 1, tag: null, q: null, sort: null })
   })
+
+  it('/?sort=asc を開いたとき、一覧画面に並び順 asc を渡す', async () => {
+    await router.push('/?sort=asc')
+
+    expect(listViewProps()).toEqual({ page: 1, tag: null, q: null, sort: 'asc' })
+  })
+
+  it('/?page=2&tag=rails&q=Rails&sort=asc を開いたとき、一覧画面にすべての値を渡す', async () => {
+    await router.push('/?page=2&tag=rails&q=Rails&sort=asc')
+
+    expect(listViewProps()).toEqual({ page: 2, tag: 'rails', q: 'Rails', sort: 'asc' })
+  })
+
+  // null は新しい順。sort がない場合は、上の / を開くテストで確かめている
+  it.each(['/?sort=', '/?sort=desc', '/?sort=abc', '/?sort=asc&sort=asc'])(
+    'sort が asc の1つだけでない場合(%s)、一覧画面に並び順として null を渡す',
+    async (url) => {
+      await router.push(url)
+
+      expect(listViewProps()).toEqual({ page: 1, tag: null, q: null, sort: null })
+    },
+  )
 })
 
 // 画面に渡す props の確かめ方は、一覧画面と同じ

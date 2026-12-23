@@ -200,6 +200,7 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
     <p class="eyebrow">Issue #61 · 学習メモ</p>
     <h1>一覧の並び順と、(created_at, id) のインデックス</h1>
     <p class="lead">記事の一覧が「新しい順」に並ぶまでに、並び順の指定が、仕様書、Rails のコード、SQL、PostgreSQL の実行計画をどう渡っていくかを、ファイルを横断して追います。そのうえで、インデックスを足すと何が変わるかを、実際の行で示します。</p>
+    <div class="note"><p>1章から5章は、インデックスを追加する前の時点の説明です(「今」「これから」は、その時点から見た言い方です)。インデックスは追加済みで、一覧の1ページ目の記事を取る SQL は <strong>36.6ms → 0.5ms</strong> になりました。結果は6章にあります。</p></div>
     <div class="answer gist">
       <p><strong>この文書の主旨</strong></p>
       <p class="step-h">1. 元のコード(一覧を新しい順に並べる)</p>
@@ -228,7 +229,7 @@ LIMIT 20 OFFSET 0</code></pre>
         <li>誰が登場し、全体で何が起きるか。インデックスで変わるのはどこか(2章、3章)</li>
         <li>並び順の指定が、どのファイルを渡っていくか。各ファイルの該当部分(4章)</li>
         <li>インデックスで何が変わり、なぜ 2つの列にするか(5章)</li>
-        <li>計測で何を確かめるか(6章)と、コードの名前・手順との対応(7章)</li>
+        <li>計測の結果(6章)と、コードの名前・手順との対応(7章)</li>
       </ul>
     </div>
   </header>
@@ -589,20 +590,19 @@ end</code></pre>
   </section>
 
   <section id="measure">
-    <h2><span class="num">6</span>計測で確かめること</h2>
-    <p>インデックスを足した後、同じ SQL ファイル(4章の ④)で計測し、改善前と比べます。改善前の値は、<a href="../measurements/061-articles-index.md">docs/measurements/061-articles-index.md</a> の値です。</p>
-    <div class="tablewrap"><table><thead><tr><th>SQL</th><th>改善前</th><th>改善後の見込み</th><th>見込みの理由</th></tr></thead><tbody>
-      <tr class="now"><td>L1 のページの記事</td><td class="num">36.6ms</td><td>速くなる</td><td>インデックスを後ろから読み、20件で止まる</td></tr>
-      <tr><td>T1、S1、S2 のページの記事</td><td class="num">39.9〜261.5ms</td><td>速くなる</td><td>新しい側から読み、条件に合う 20件が見つかった時点で止まる</td></tr>
-      <tr><td>S3、S4 のページの記事</td><td class="num">221.5〜274.1ms</td><td>悪くなる可能性がある</td><td>合う記事が 0件なので止まれず、インデックスを最後まで読む。表の行を飛び飛びに読むことになる</td></tr>
-      <tr><td>全ケースの件数(<code>COUNT(*)</code>)</td><td class="num">12.7〜275.3ms</td><td>ほぼ変わらない</td><td>全部を数えるので、途中で止まれない</td></tr>
+    <h2><span class="num">6</span>計測の結果</h2>
+    <p>インデックスを追加した後、同じ SQL ファイル(4章の ④)で計測し、追加する前と比べました。値は、<a href="../measurements/061-articles-index.md">docs/measurements/061-articles-index.md</a> の「並び順のインデックスを追加した後」の値です。</p>
+    <div class="tablewrap"><table><thead><tr><th>SQL</th><th>追加する前</th><th>追加した後</th><th>結果</th><th>理由</th></tr></thead><tbody>
+      <tr class="now"><td>L1 のページの記事</td><td class="num">36.6ms</td><td class="num">0.5ms</td><td>速くなった</td><td>インデックスを後ろから読み(<code>Index Scan Backward</code>)、20件で止まる</td></tr>
+      <tr><td>T1、S1、S2 のページの記事</td><td class="num">39.9〜261.5ms</td><td class="num">0.4〜2.5ms</td><td>速くなった</td><td>新しい側から読み、条件に合う 20件が見つかった時点で止まる</td></tr>
+      <tr><td>S3、S4 のページの記事</td><td class="num">221.5〜274.1ms</td><td class="num">212.8〜267.1ms</td><td>ほぼ変わらない</td><td>合う記事が 0件なので、途中で止まれない。PostgreSQL は、このインデックスを使わず、全行を読む方法を選んだ</td></tr>
+      <tr><td>検索(S1〜S4)の件数(<code>COUNT(*)</code>)</td><td class="num">216.4〜275.3ms</td><td class="num">213.9〜267.1ms</td><td>ほぼ変わらない</td><td>全部を数えるので、途中で止まれない</td></tr>
     </tbody></table></div>
+    <div class="note"><p>S3 と S4 は、計測する前は「悪くなる可能性がある」と見込んでいましたが、悪くなりませんでした。残った検索の遅さのうち、3文字以上の語は、別の検索のインデックス(<code>title</code> と <code>body</code>)で改善しました。決定と理由は <a href="../adr/0012-article-indexes.md">ADR 0012</a> にあります。</p></div>
     <div class="note warn">
-      <p>確認していないこと(候補1のインデックスを足した後の計測で確認する)</p>
+      <p>確認していないこと</p>
       <ul>
-        <li>PostgreSQL が、足したインデックスを実際に使うか。実行計画が Seq Scan から、インデックスを後ろから読む手順(Index Scan Backward の見込み)に変わるかを見る</li>
-        <li>改善後の時間。上の表の「改善後の見込み」は、どれもまだ計測していない</li>
-        <li>【created_at だけ】のときの、並べ直しの手間の大きさ。この案は計測しない</li>
+        <li>【created_at だけ】のときの、並べ直しの手間の大きさ。この案は計測していない</li>
       </ul>
     </div>
   </section>
@@ -611,8 +611,8 @@ end</code></pre>
     <h2><span class="num">7</span>コードの名前と、仕様書 061 の手順との対応</h2>
     <h3>標準の名前(Rails、PostgreSQL が決める)</h3>
     <div class="tablewrap"><table><thead><tr><th>名前</th><th>何か</th><th>図のどこか</th></tr></thead><tbody>
-      <tr><td><code>add_index</code></td><td>Rails のマイグレーションのメソッド。インデックスを作る</td><td>図4 ⑥(これから)</td></tr>
-      <tr><td><code>index_articles_on_created_at_and_id</code></td><td>Rails が自動で付けるインデックスの名前(表の名前と列の名前から作る)</td><td>図4 ⑦(これから)</td></tr>
+      <tr><td><code>add_index</code></td><td>Rails のマイグレーションのメソッド。インデックスを作る</td><td>図4 ⑥</td></tr>
+      <tr><td><code>index_articles_on_created_at_and_id</code></td><td>Rails が自動で付けるインデックスの名前(表の名前と列の名前から作る)</td><td>図4 ⑦</td></tr>
       <tr><td><code>Seq Scan</code>、<code>Sort Key</code>、<code>top-N heapsort</code></td><td>PostgreSQL の実行計画の言葉。全行を読む、並べ替えの鍵、上位 N件だけを選ぶ並べ替え</td><td>図4 ⑤</td></tr>
     </tbody></table></div>
     <h3>私たちが付けた名前(規則ではない)</h3>
@@ -627,8 +627,8 @@ end</code></pre>
       <tr><td>2</td><td><code>performance.rake</code> と、そのテスト</td><td>済み</td><td>計測のために 10万件を入れる</td></tr>
       <tr><td>3</td><td><code>articles_explain.sql</code></td><td>済み</td><td>④</td></tr>
       <tr><td>5</td><td><code>docs/measurements/061-articles-index.md</code>(改善前)</td><td>済み</td><td>⑤ の記録</td></tr>
-      <tr class="now"><td>6</td><td><code>api/db/migrate/…_add_created_at_id_index_to_articles.rb</code></td><td>次</td><td>⑥ と ⑦</td></tr>
-      <tr><td>7</td><td><code>docs/measurements/061-articles-index.md</code>(候補1の後)</td><td>これから</td><td>6章の表を埋める</td></tr>
+      <tr><td>6</td><td><code>api/db/migrate/…_add_created_at_id_index_to_articles.rb</code></td><td>済み</td><td>⑥ と ⑦</td></tr>
+      <tr><td>7</td><td><code>docs/measurements/061-articles-index.md</code>(並び順のインデックスを追加した後)</td><td>済み</td><td>6章の表</td></tr>
     </tbody></table></div>
   </section>
 
@@ -638,7 +638,7 @@ end</code></pre>
       <li>一覧の並び順を最初に決めたのは、どのファイルですか。その指定は、どの形で SQL になりますか。<span class="hint">4章の図4 ① から ③ です。</span></li>
       <li>インデックスを足すと、コントローラーのコードや SQL は変わりますか。変わるのはどこですか。<span class="hint">3章の図3 の説明と、4章の最後の注記です。</span></li>
       <li>id だけのインデックスでは、なぜ新しい順の 20件を決められないのですか。<span class="hint">5章の図5 と、理由の表です。</span></li>
-      <li>インデックスを足しても、件数の SQL(<code>COUNT(*)</code>)が速くならない見込みなのはなぜですか。<span class="hint">6章の表です。</span></li>
+      <li>並び順のインデックスを足しても、検索の件数の SQL(<code>COUNT(*)</code>)が速くならなかったのはなぜですか。<span class="hint">6章の表です。</span></li>
     </ol>
   </section>
 </main>

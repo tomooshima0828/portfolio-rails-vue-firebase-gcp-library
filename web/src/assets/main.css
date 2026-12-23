@@ -1,0 +1,192 @@
+/* 全画面に共通のスタイル。色とコントラスト比は docs/specs/074-screen-styles.md にある。
+   1つの画面や部品だけのスタイルは、その .vue の <style scoped> に書く */
+
+/* 色に名前を付ける。使うときは var(--color-text) のように書く */
+:root {
+  --color-background: #0d0f13;
+  --color-card: #171a21;
+  --color-heading: #ffffff;
+  --color-text: #e8eaed;
+  --color-text-sub: #b4bcc8;
+  --color-link: #60a5fa;
+  --color-error: #f87171;
+  --color-button: #1d4ed8;
+  --color-tag: #14233b;
+  --color-tag-text: #93c5fd;
+  --color-line: #3a4150;
+  --color-input-line: #7d8694;
+
+  /* スクロールバーや入力欄など、ブラウザが描く部品も暗い色にする */
+  color-scheme: dark;
+}
+
+/* 幅に、余白と枠線を含める。含めないと、width: 100% の入力欄が、余白の分だけ外にはみ出す */
+* {
+  box-sizing: border-box;
+}
+
+/* 全体 */
+body {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 16px 48px;
+  color: var(--color-text);
+  background: var(--color-background);
+  font-family: system-ui, sans-serif;
+  line-height: 1.7;
+  /* 長い URL や英数字を、途中で折り返す */
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2 {
+  color: var(--color-heading);
+  line-height: 1.4;
+}
+
+h1 {
+  font-size: 1.6rem;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+a {
+  color: var(--color-link);
+}
+
+/* エラーの文。form + ul は、投稿画面と編集画面で、フォームのすぐ後に出る項目ごとのエラー */
+[role='alert'],
+form + ul {
+  color: var(--color-error);
+}
+
+/* ヘッダー。サービス名を左に、ほかを右に置く */
+header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+header p {
+  margin: 0;
+}
+
+header .site-name {
+  margin-right: auto;
+  color: var(--color-heading);
+  font-size: 1.1rem;
+}
+
+/* 記事。1件ずつカードに入れる */
+article {
+  margin: 16px 0;
+  padding: 16px 20px;
+  background: var(--color-card);
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+}
+
+article h1 {
+  margin-top: 0;
+}
+
+article p {
+  margin: 8px 0;
+}
+
+/* 投稿日時と、そのすぐ後のブックマークの数(間にタグが入ることもある)は、本文より控えめにする */
+time,
+time + p,
+time + .tags + p {
+  color: var(--color-text-sub);
+  font-size: 0.875rem;
+}
+
+.tags {
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+
+.tags a {
+  display: inline-block;
+  padding: 0 10px;
+  color: var(--color-tag-text);
+  background: var(--color-tag);
+  border: 1px solid var(--color-link);
+  border-radius: 999px;
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+/* フォーム。項目の名前の下に、幅いっぱいの入力欄を置く */
+label {
+  display: block;
+  margin-bottom: 16px;
+}
+
+input,
+textarea {
+  padding: 8px 12px;
+  color: var(--color-text);
+  background: var(--color-card);
+  border: 1px solid var(--color-input-line);
+  border-radius: 6px;
+  font: inherit;
+}
+
+label input,
+label textarea {
+  display: block;
+  width: 100%;
+}
+
+textarea {
+  min-height: 240px;
+  /* 縦だけ伸ばせるようにする。横に伸ばすと、フォームの幅からはみ出す */
+  resize: vertical;
+}
+
+/* ボタン。送信のボタンだけを塗り、ほかは枠線だけにする */
+button {
+  padding: 6px 14px;
+  color: var(--color-text);
+  background: transparent;
+  border: 1px solid var(--color-input-line);
+  border-radius: 6px;
+  font: inherit;
+  cursor: pointer;
+}
+
+button[type='submit'] {
+  color: #ffffff;
+  background: var(--color-button);
+  border-color: var(--color-link);
+}
+
+/* 詳細画面の「編集」リンクと「削除」ボタンの間を空ける */
+article a + button {
+  margin-left: 12px;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* 検索。欄とボタンを横に並べ、欄を残りの幅いっぱいに広げる */
+input[type='search'] {
+  flex: 1;
+  min-width: 0;
+}
+
+form:has(input[type='search']) {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0;
+}

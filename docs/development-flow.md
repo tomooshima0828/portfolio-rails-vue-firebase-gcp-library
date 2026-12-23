@@ -10,10 +10,10 @@
 | `docs/architecture.md` | **今の**全体像。機能一覧、画面と API の一覧、データモデル、インフラ構成 | 仕様が変わるたびに更新する |
 | `docs/roadmap.md` | フェーズと、その順番・目標 | フェーズの見直し時に更新する |
 | `docs/specs/` | タスクごとの仕様書。**実装前に必ず書く** | その時点の記録として残す。マージ後は書き換えない |
-| Issue | タスク名、仕様書へのリンク、進み具合 | 作業が終われば Close |
+| Issue | タスク名、仕様書へのリンク、進捗状況 | 作業が終われば Close |
 | Milestone | フェーズ(Issue のまとまり)と進捗率 | フェーズが終われば Close |
-| GitHub Projects | Issue の状態、見積もり、どのスプリントに入っているか | スプリントごとに更新する |
-| `docs/sprints/` | スプリントの計画とふりかえり | その時点の記録として残す |
+| GitHub Projects | Issue の状態と見積もり | Issue の状態が変わるたびに更新する |
+| `docs/sprints/` | スプリントの計画とふりかえり | 2026-12-04 にやめるまでの記録として残す。新しく書き足さない([ADR 0013](adr/0013-stop-sprints.md)) |
 | PR | 実際の変更と、その説明 | マージで完了 |
 
 仕様の中身は仕様書にだけ書き、Issue には書かない(二重管理を避ける)。
@@ -65,6 +65,7 @@ Milestone「フェーズ1:ログインして記事を投稿・一覧表示」
 
 - **生成コマンド**。`rails new`、`npm create vue` など、一度に複数ファイルを作るコマンドは「コマンド1回 = 1コミット」とする。PR では主要なファイルだけ説明する。
 - **方針文書だけの変更**(`docs/` ブランチ)。実装を伴わないので、Issue と仕様書は作らなくてよい。
+- **見た目の細かい調整**。振る舞いを変えないスタイルの変更は、Issue と仕様書を作らなくてよい。
 
 ## 仕様書の書き方
 
@@ -125,20 +126,18 @@ Milestone「フェーズ1:ログインして記事を投稿・一覧表示」
 
 コードだけ先に変えて、仕様書が古いまま残る状態を作らない。
 
-## スプリント
+## ボードと見積もり
 
-GitHub Projects のボードで、2週間ごとのスプリントとして進める。
+GitHub Projects のボードで、Issue の状態と大きさを管理する。期間を区切るスプリントは行わない([ADR 0013](adr/0013-stop-sprints.md))。
 
 | 項目 | 内容 |
 |---|---|
-| 長さ | 2週間 |
-| ボードの列 | Backlog / Todo(今のスプリント)/ In Progress / Done |
-| 見積もり | ストーリーポイント 1・2・3・5。他のタスクと比べた相対的な大きさで付ける。5を超えそうなら分割する |
-| 記録 | `docs/sprints/NNN.md`。1スプリント1ファイル。雛形は [docs/sprints/_template.md](sprints/_template.md) |
+| ボードの列 | Backlog / Todo(次に着手するもの)/ In Progress / Done |
+| 見積もり | ポイント 1・2・3・5・8。終わった Issue と比べた、相対的な大きさで付ける。8 の Issue は、着手する前に分割を検討する |
 
-- **開始時**:Backlog から今のスプリントでやる Issue を選んで Todo に移し、計画(ゴール、Issue、ポイント)を記録する。
-- **終了時**:終わったポイントの合計(ベロシティ)と、ふりかえり(KPT:Keep・Problem・Try)を記録する。終わらなかった Issue は次のスプリントへ持ち越す。
-- **記録の PR**:スプリントの区切りごとに1つにまとめる。前のスプリントのふりかえりと、次のスプリントの計画を同じ PR に入れる。
+- **Issue を作ったとき**:ボードに載せ、ポイントを付ける。
+- **着手するとき**:カードを In Progress に移す。
+- **次にやる Issue の選び方**:[roadmap.md](roadmap.md) のフェーズの順番と、Issue の「前提:#番号」で決める。
 
 ## 名前の付け方
 
@@ -146,7 +145,6 @@ GitHub Projects のボードで、2週間ごとのスプリントとして進め
 |---|---|---|
 | 仕様書 | `docs/specs/Issue番号(3桁)-名前.md` | `docs/specs/014-articles-api.md` |
 | ADR | `docs/adr/NNNN-名前.md`(4桁連番) | `docs/adr/0001-database-hosting.md` |
-| スプリントの記録 | `docs/sprints/NNN.md`(3桁連番) | `docs/sprints/001.md` |
 | 計測の記録 | `docs/measurements/Issue番号(3桁)-名前.md` | `docs/measurements/061-articles-index.md` |
 | 機能のブランチ | `feature/Issue番号-名前` | `feature/14-articles-api` |
 | セットアップ・設定のブランチ | `chore/Issue番号-名前` | `chore/11-rails-new` |

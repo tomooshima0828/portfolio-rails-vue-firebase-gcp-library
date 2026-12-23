@@ -40,9 +40,9 @@
 - CI:PR の作成・更新と main への push のたびに、GitHub Actions が RSpec、RuboCop、Brakeman、bundler-audit、Vitest、vue-tsc を実行する。main の Ruleset で、その成功をマージの条件にしている([ADR 0003](adr/0003-ci-environment.md))
 - デプロイ(Rails):main の CI が成功すると、GitHub Actions の `deploy.yml` が、ランナーでイメージをビルドして Artifact Registry に保存し、ジョブ `migrate` を実行してから、サービス `api` のイメージを替える。GitHub Actions は Workload Identity 連携でサービスアカウント `deployer` の権限を借用し、鍵ファイルは使わない([ADR 0009](adr/0009-deploy-with-workload-identity-federation.md))。手作業の手順は [production-setup.md](production-setup.md) の 3 章と 4 章に残す
 - デプロイ(Vue):同じジョブの中で、Rails の後に `npm run build` を実行し、Firebase CLI で Firebase Hosting にデプロイする。設定値は GitHub の Environment `production` の Variables から読む。準備と、前のバージョンに戻す手順は [production-setup.md](production-setup.md) の 5 章
-- ローカル環境:Rails、Vue(Vite の開発サーバー)、PostgreSQL を Docker Compose で動かす([ADR 0002](adr/0002-local-dev-on-docker.md))。Vue から Rails へのリクエストは、Vite の開発サーバーが `/api` を転送する。Firebase Auth は、開発用の本物のプロジェクトを使う([ADR 0004](adr/0004-local-firebase-auth.md))。Emulator Suite は、Firestore を使うフェーズ4で使う
+- ローカル環境:Rails、Vue(Vite の開発サーバー)、PostgreSQL を Docker Compose で動かす([ADR 0002](adr/0002-local-dev-on-docker.md))。Vue から Rails へのリクエストは、Vite の開発サーバーが `/api` を転送する。Firebase Auth は、開発用の本物のプロジェクトを使う([ADR 0004](adr/0004-local-firebase-auth.md))。Emulator Suite は、Firestore を使うフェーズ5で使う
 
-ディレクトリ構成は [README.md](../README.md) の「想定するディレクトリ構成」にある。
+ディレクトリ構成は [README.md](../README.md) の「ディレクトリ構成」にある。
 
 ## 画面
 

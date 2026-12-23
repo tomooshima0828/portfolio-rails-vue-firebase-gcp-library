@@ -319,6 +319,7 @@ ol.check .hint { display: block; color: var(--muted); font-size: 13.5px; }
       <tr><td><code>docker compose exec api bin/rails db:rollback</code></td><td>マイグレーションの 5行目を取り消し、インデックスを消す。schema.rb の 33行目も消える</td><td>下の<span class="t-a6">赤い枠</span>(インデックスなし)</td></tr>
       <tr><td><code>docker compose exec api bin/rails db:migrate</code></td><td>マイグレーションの 5行目で、インデックスを作る。schema.rb に 33行目が増える</td><td>下の<span class="t-a3">緑の枠</span>(インデックスあり)</td></tr>
     </tbody></table></div>
+    <div class="note warn"><p>この手順は、並び順のインデックスまでを追加した時点のものです。その後、検索のインデックス(<code>AddTrigramIndexToArticles</code>)を追加したので、今は <code>db:rollback</code> を1回実行しても、消えるのは検索のインデックスです。同じ比較をするときは、<code>bin/rails db:rollback STEP=2</code> で2つとも消します。schema.rb の行番号も、今は 1行ずつ後ろにずれています。</p></div>
     <div class="note"><p>schema.rb の 33行目の <code>name:</code> は、Rails が表と列の名前から自動で付けた、インデックスの名前です。緑の枠の出力の <code>Index Scan Backward using index_articles_on_created_at_and_id</code> の、<code>using</code> の後の名前と同じです。PostgreSQL がこのインデックスを使ったことが、名前で分かります。</p></div>
 
     <h2 style="margin-top: 40px;">元の出力(省略なし)</h2>

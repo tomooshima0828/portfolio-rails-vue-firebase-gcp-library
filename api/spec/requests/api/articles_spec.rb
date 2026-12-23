@@ -470,6 +470,59 @@ RSpec.describe "記事の API", type: :request do
         expect(response.parsed_body["meta"]).to eq("page" => 2, "per_page" => 20, "total_count" => 21, "total_pages" => 2)
       end
     end
+
+    describe "並び順(sort)" do
+      it "sort が asc の場合、記事を古い順に返す" do
+        # id の順と作成日時の順をずらし、作成日時で並べていることを確かめる
+        newest = Article.create!(member:, title: "1時間前", body: "本文", created_at: 1.hour.ago)
+        oldest = Article.create!(member:, title: "2日前", body: "本文", created_at: 2.days.ago)
+        middle = Article.create!(member:, title: "1日前", body: "本文", created_at: 1.day.ago)
+
+        get "/api/articles", params: { sort: "asc" }
+
+        expect(response.parsed_body["articles"].pluck("id")).to eq([ oldest.id, middle.id, newest.id ])
+      end
+
+      it "sort が asc で、作成日時が同じ記事は、id の小さい順に返す" do
+        created_at = 1.hour.ago
+        first = Article.create!(member:, title: "先", body: "本文", created_at:)
+        second = Article.create!(member:, title: "後", body: "本文", created_at:)
+
+        get "/api/articles", params: { sort: "asc" }
+
+        expect(response.parsed_body["articles"].pluck("id")).to eq([ first.id, second.id ])
+      end
+
+      # 古い順の2ページ目に残るのは、最も新しい記事
+      it "記事が21件あり、sort が asc の場合、2ページ目に最も新しい1件を返す" do
+        articles = create_articles(21)
+
+        get "/api/articles", params: { page: 2, sort: "asc" }
+
+        expect(response.parsed_body["articles"].pluck("id")).to eq([ articles.first.id ])
+      end
+
+      it "tag と q と sort を指定した場合、両方を満たす記事だけを、古い順に返す" do
+        both_new = Article.create!(member:, title: "Rails の新しい記事", body: "本文", created_at: 1.hour.ago, tag_names: [ "rails" ])
+        both_old = Article.create!(member:, title: "Rails の古い記事", body: "本文", created_at: 2.hours.ago, tag_names: [ "rails" ])
+        Article.create!(member:, title: "Rails のタグなし", body: "本文", created_at: 3.hours.ago)
+        Article.create!(member:, title: "語なし", body: "本文", created_at: 4.hours.ago, tag_names: [ "rails" ])
+
+        get "/api/articles", params: { tag: "rails", q: "Rails", sort: "asc" }
+
+        expect(response.parsed_body["articles"].pluck("id")).to eq([ both_old.id, both_new.id ])
+      end
+
+      [ "", "desc", "abc", [ "asc" ] ].each do |sort|
+        it "sort が #{sort.inspect} の場合、新しい順に返す" do
+          newer, older = create_articles(2)
+
+          get "/api/articles", params: { sort: }
+
+          expect(response.parsed_body["articles"].pluck("id")).to eq([ newer.id, older.id ])
+        end
+      end
+    end
   end
 
   describe "GET /api/articles/:id" do

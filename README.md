@@ -1,6 +1,7 @@
 # Knowledge Library
 
 会員がノウハウ記事を投稿・検索・ブックマークできる Web サービス。
+Rails エンジニアとしての設計・開発・運用のスキルを、本番で動くアプリと、その記録で示すポートフォリオ。
 
 | 分類 | 使っている技術 |
 |---|---|
@@ -11,7 +12,7 @@
 | Google Cloud | ・Cloud Run(Rails を動かすサーバー)<br>・Cloud SQL(本番のデータベース)<br>・Artifact Registry(Docker イメージの保管)<br>・Secret Manager(パスワードなどの保管)<br>・IAM(権限の管理)<br>・Workload Identity 連携(鍵ファイルを使わない認証)<br>・Cloud Logging(ログの記録)<br>・Error Reporting(エラーの一覧) |
 | 開発環境・CI/CD | ・Docker Compose(開発環境の起動)<br>・GitHub Actions(テストとデプロイの自動実行) |
 
-用途と、今後入れる技術は「[技術一覧](#技術一覧)」にある。
+各技術の用途などの詳細と今後の導入予定については [技術一覧](#技術一覧) を参照のこと。
 
 ## アプリの概要
 
@@ -38,35 +39,173 @@
 | 4 | 運用・負荷対策(監視、負荷試験、障害対応手順書) | 次に着手 |
 | 5 | 残りの機能(サムネイル画像、Firestore を使うリアルタイム機能) | 未着手 |
 
-## 目的
+## このリポジトリで確認できるスキル
 
-Rails エンジニア(業務委託・フルリモート)の案件で求められることが多い要件を、動くもので示すためのポートフォリオ。
-
-## 想定する要件と、このポートフォリオでの示し方
-
-案件では、「開発と運用」は必須の要件、「改善とリード」は歓迎される要件とされることが多い。今後実装する順番は [docs/roadmap.md](docs/roadmap.md) にある。
+リンクから、設計の理由、手順、計測の結果を確認できる。今後の実装の順番は [docs/roadmap.md](docs/roadmap.md) を参照のこと。
 
 ### 開発と運用
 
-| 要件 | 実装済み | 今後実装予定 |
+| スキル | 実装済み | 今後実装予定 |
 |---|---|---|
-| Firebase / Google Cloud を使った開発経験 | ・Firebase Auth のログインを Rails 側で検証<br>・Rails を Cloud Run + Cloud SQL で本番運用<br>・Vue を Firebase Hosting で配信 | ・Firestore でリアルタイム機能 |
-| Git / GitHub の操作経験 | ・GitHub Flow<br>・Issue 起点の PR<br>・PR テンプレート<br>・ブランチ保護 | — |
-| チーム開発経験(スクラムなど) | ・Issue<br>・見積もり<br>・PR<br>・CI の成功を必須にしたマージ<br>・[開発の進め方](docs/development-flow.md) | — |
-| セキュリティの基礎知識 | ・ID トークン検証の自前実装とそのテスト<br>・Secret Manager<br>・最小権限の IAM<br>・鍵ファイルを使わない CI デプロイ([ADR 0009](docs/adr/0009-deploy-with-workload-identity-federation.md)) | ・Firestore セキュリティルールとそのテスト |
-| Web サービスのインフラに関する知識 | ・Docker → Artifact Registry → Cloud Run<br>・Cloud SQL<br>・Firebase Hosting<br>・[構成](docs/architecture.md)と、選んだ理由([ADR](docs/adr/)) | ・Cloud Storage |
-| 大規模サービスの開発運用(負荷 / 障害対策) | ・インデックス設計([ADR 0012](docs/adr/0012-article-indexes.md))<br>・[Cloud Run のスケール設定と DB 接続数の計算](docs/production-setup.md#6-スケールの設定35)<br>・構造化ログと Error Reporting([ADR 0010](docs/adr/0010-structured-logging-without-gems.md)) | ・監視とアラート<br>・負荷試験(k6)<br>・障害対応手順書<br>・N+1 の検出(Bullet) |
-| Ruby on Rails での開発経験(3年以上) | ・実務経験<br>・本リポジトリのコード品質(テスト、静的解析、設計の説明) | — |
-| AI を日常的に開発に取り入れている | ・Claude Code を使った[開発フロー](docs/development-flow.md)を docs に記録 | — |
-| 機密情報を扱う際の AI 利用ガイドライン | ・[AI に渡さない情報の線引き](docs/ai-guideline.md)<br>・それを仕組みで守る[設定](.claude/settings.json) | — |
+| Firebase / Google Cloud での開発と運用 | ・Firebase Auth のログインを Rails 側で検証<br>・Rails を Cloud Run + Cloud SQL で本番運用<br>・Vue を Firebase Hosting で配信 | ・Firestore でリアルタイム機能 |
+| Git / GitHub を使った開発 | ・GitHub Flow<br>・Issue 起点の PR<br>・PR テンプレート<br>・ブランチ保護 | — |
+| チーム開発の進め方 | ・Issue<br>・見積もり<br>・PR<br>・CI の成功を必須にしたマージ<br>・[開発の進め方](docs/development-flow.md) | — |
+| セキュリティ | ・ID トークン検証の自前実装とそのテスト<br>・Secret Manager<br>・最小権限の IAM<br>・鍵ファイルを使わない CI デプロイ([ADR 0009](docs/adr/0009-deploy-with-workload-identity-federation.md)) | ・Firestore セキュリティルールとそのテスト |
+| Web サービスのインフラ | ・Docker → Artifact Registry → Cloud Run<br>・Cloud SQL<br>・Firebase Hosting<br>・[構成](docs/architecture.md)と、選んだ理由([ADR](docs/adr/)) | ・Cloud Storage |
+| 負荷・障害対策 | ・インデックス設計([ADR 0012](docs/adr/0012-article-indexes.md))<br>・[Cloud Run のスケール設定と DB 接続数の計算](docs/production-setup.md#6-スケールの設定35)<br>・構造化ログと Error Reporting([ADR 0010](docs/adr/0010-structured-logging-without-gems.md)) | ・監視とアラート<br>・負荷試験(k6)<br>・障害対応手順書<br>・N+1 の検出(Bullet) |
+| Ruby on Rails での開発 | ・実務経験<br>・本リポジトリのコード品質(テスト、静的解析、設計の説明) | — |
+| AI を使った開発 | ・Claude Code を使った[開発フロー](docs/development-flow.md)を docs に記録 | — |
+| AI を使うときの機密情報の扱い | ・[AI に渡さない情報の線引き](docs/ai-guideline.md)<br>・それを仕組みで守る[設定](.claude/settings.json) | — |
 
 ### 改善とリード
 
-| 要件 | 実装済み | 今後実装予定 |
+| スキル | 実装済み | 今後実装予定 |
 |---|---|---|
-| 大規模 Rails アプリの保守・改善 | ・計測 → 改善 → 再計測の[記録](docs/measurements/061-articles-index.md)<br>・検索の SQL を 524ms から 8ms に短縮(ローカルの DB、記事 10万件、3文字以上の語) | — |
-| リードエンジニア経験 | ・設計判断の記録([ADR](docs/adr/)) | ・レビュー観点の明文化 |
-| AI を活用した開発ワークフローの改善提案 | ・プロジェクト用の [CLAUDE.md](CLAUDE.md) | ・カスタムコマンド / スキル<br>・プロンプトの整備 |
+| 性能の計測と改善 | ・計測 → 改善 → 再計測の[記録](docs/measurements/061-articles-index.md)<br>・検索の SQL を 524ms から 8ms に短縮(ローカルの DB、記事 10万件、3文字以上の語) | — |
+| 設計判断と、その共有 | ・設計判断の記録([ADR](docs/adr/)) | ・レビュー観点の明文化 |
+| AI を使った開発の仕組み作り | ・プロジェクト用の [CLAUDE.md](CLAUDE.md) | ・カスタムコマンド / スキル<br>・プロンプトの整備 |
+
+## 技術一覧
+
+優先度の意味:
+
+- **A**:このアプリの中心となる技術
+- **B**:中心となる技術を補い、運用の安定、性能、開発の効率を高める技術
+- **C**:必要になったときに検討する技術
+
+### 導入済み
+
+#### バックエンド(Rails)
+
+| 技術 | 用途 | 優先度 |
+|---|---|---|
+| Ruby 3.4 / Rails 8(API モード) | 記事・タグ・ブックマークの API | A |
+| PostgreSQL | 本番は Cloud SQL、ローカルは Docker | A |
+| jwt gem(Firebase ID トークンの検証を自前実装) | Firebase Auth のログインを Rails 側で受ける | A |
+| RSpec | request spec 中心のテスト | A |
+| RuboCop / Brakeman / bundler-audit | 静的解析、脆弱性チェック | A |
+| ILIKE + pg_trgm(PostgreSQL の拡張) | 記事のキーワード検索([ADR 0011](docs/adr/0011-search-articles-with-ilike.md)、[ADR 0012](docs/adr/0012-article-indexes.md)) | B |
+
+rack-cors は使わない。画面と API が同じオリジンになるため([ADR 0008](docs/adr/0008-proxy-api-through-firebase-hosting.md))。
+
+#### フロントエンド(Vue)
+
+| 技術 | 用途 | 優先度 |
+|---|---|---|
+| Vue 3 / TypeScript / Vite | SPA 本体 | A |
+| Vue Router / Pinia | 画面遷移、ログイン状態の管理 | A |
+| Firebase JS SDK | ログイン、ID トークンの取得 | A |
+| Vitest / vue-tsc | 単体テスト、型チェック | A |
+
+#### Firebase
+
+| 技術 | 用途 | 優先度 |
+|---|---|---|
+| Firebase Authentication | Google ログイン。発行された ID トークンを Rails が検証する | A |
+| Firebase Hosting | Vue の配信。`/api` は Cloud Run へ転送 | B |
+
+#### Google Cloud
+
+| 技術 | 用途 | 優先度 |
+|---|---|---|
+| Cloud Run | Rails の実行基盤 | A |
+| Artifact Registry | Docker イメージの置き場 | A |
+| Cloud SQL for PostgreSQL | 本番 DB | A |
+| Secret Manager | `RAILS_MASTER_KEY`、DB パスワードなど | A |
+| IAM(サービスアカウント、最小権限) | Cloud Run・CI それぞれに必要な権限だけを付与 | A |
+| Cloud Logging / Error Reporting | 構造化ログ、例外の一覧 | A |
+| 予算アラート | 想定外の課金を防ぐ | A |
+
+#### CI/CD・チーム開発
+
+| 技術 | 用途 | 優先度 |
+|---|---|---|
+| Git / GitHub(GitHub Flow、ブランチ保護、PR テンプレート) | 変更は必ず PR 経由 | A |
+| GitHub Actions(CI) | RSpec、RuboCop、Brakeman、bundler-audit、Vitest、vue-tsc を PR ごとに実行 | A |
+| GitHub Actions(CD)+ Workload Identity 連携 | main にマージすると、GitHub Actions が Cloud Run と Firebase Hosting に自動でデプロイする。GitHub Actions は、Google Cloud のサービスアカウントの鍵ファイルを持たず、デプロイのたびに、Google Cloud から短時間だけ有効な権限を借りる | A |
+| GitHub Projects | Issue の状態と見積もりを見るボード | A |
+
+#### 負荷・障害対策
+
+| 技術 / 取り組み | 用途 | 優先度 |
+|---|---|---|
+| Cloud Run の設定(最小 / 最大インスタンス、同時実行数) | スケール時の挙動と、Cloud SQL の最大接続数との関係を説明できるようにする | A |
+| インデックス設計、ページネーション、counter cache | 記事が増えても遅くならないこと | A |
+| ヘルスチェック(`/up`) | Rails が起動しているかを確認する | B |
+
+#### AI 活用
+
+| 技術 / 取り組み | 用途 | 優先度 |
+|---|---|---|
+| Claude Code | 設計の壁打ち、実装、レビュー | A |
+| CLAUDE.md(プロジェクト用) | 設計方針・コーディング規約を AI と共有 | A |
+| AI 利用ガイドライン(`docs/ai-guideline.md`) | 機密情報(鍵、`.env`、本番データ、個人情報)を AI に渡さないルール | A |
+| Claude Code の permissions 設定 | `.env` や `config/master.key` を読めないように deny する(ルールを仕組みで守る) | A |
+
+### 今後導入予定
+
+まだ入れていない技術と取り組み。フェーズの内容は [docs/roadmap.md](docs/roadmap.md) にある。
+
+| フェーズ | 技術 / 取り組み | 用途 | 優先度 |
+|---|---|---|---|
+| 4 | Cloud Monitoring | 稼働時間チェック、レイテンシ・エラー率のアラート | B |
+| 4 | k6 | 負荷試験(記事一覧・検索 API) | B |
+| 4 | 障害対応手順書(runbook) | 「DB に繋がらない」「エラー率が上がった」ときの確認手順 | B |
+| 4 | Bullet | N+1 の検出 | B |
+| 4 | Rack::Attack | レート制限(連投・総当たり対策) | B |
+| 4 | SIGTERM 時の終了処理 | Cloud Run の入れ替え時にリクエストを落とさない | B |
+| 4 | Dependabot | 依存ライブラリの更新 | B |
+| 4 | ESLint / Prettier | 静的解析、整形 | B |
+| 5 | Active Storage + Cloud Storage | 記事のサムネイル画像と、その保存先 | A |
+| 5 | Cloud Firestore | 記事へのコメントやリアクションなど、リアルタイム反映したい部分 | A |
+| 5 | Firestore セキュリティルール + ルールのテスト | 本人以外が書き込めないことをテストで保証 | A |
+| 5 | Firebase Emulator Suite | ローカル開発、CI でのルールテスト | A |
+| 未定 | カスタムコマンド / スキル | PR 作成、レビュー観点チェックなど、繰り返す作業の定型化 | B |
+| 未定 | Solid Queue または Cloud Tasks | 非同期処理(画像処理、通知など) | C |
+| 未定 | Cloud Trace | 遅いリクエストの原因調査 | C |
+| 未定 | Terraform | Google Cloud のインフラのコード化 | C |
+
+## ディレクトリ構成
+
+主なものだけを載せる。
+
+```
+.
+├── api/                        # Rails API
+│   ├── app/
+│   │   ├── controllers/
+│   │   │   ├── api/            # 記事、ブックマーク、ログイン中の会員の API
+│   │   │   └── concerns/       # 認証、記事一覧のレスポンスの共通処理
+│   │   ├── lib/                # Firebase の ID トークンの検証
+│   │   └── models/             # 会員、記事、タグ、ブックマーク
+│   ├── db/                     # マイグレーション、サンプルデータ
+│   ├── lib/
+│   │   ├── cloud_logging/      # 構造化ログ、Error Reporting への連携
+│   │   └── tasks/              # 計測用の記事を入れる rake タスク
+│   ├── script/performance/     # 計測用の SQL
+│   └── spec/                   # RSpec
+├── web/                        # Vue 3 SPA
+│   └── src/                    # テスト(Vitest)は、各ディレクトリの __tests__/ に置く
+│       ├── api/                # Rails API の呼び出し
+│       ├── components/         # アイコンなどの部品
+│       ├── router/             # 画面の URL
+│       ├── stores/             # ログイン状態の管理(Pinia)
+│       ├── utils/              # 共通の関数
+│       └── views/              # 画面(一覧、詳細、投稿、編集、ブックマーク)
+├── docs/
+│   ├── adr/                    # 技術選定・設計判断の記録
+│   ├── measurements/           # 性能の計測の記録
+│   ├── notes/                  # 学習ノート、ERD
+│   ├── specs/                  # タスクごとの仕様書
+│   └── sprints/                # スプリントの記録(2026-12-04 まで)
+├── .github/
+│   ├── workflows/              # CI(ci.yml)、自動デプロイ(deploy.yml)
+│   └── pull_request_template.md
+├── .claude/                    # Claude Code の設定(秘密情報のファイルを読ませない)
+├── compose.yaml                # ローカル開発環境(Docker Compose)
+├── firebase.json               # Firebase Hosting の設定
+└── CLAUDE.md                   # Claude Code への作業ルール
+```
 
 ## ドキュメント
 
@@ -206,120 +345,6 @@ docker compose run --rm api bin/rails db:prepare  # DB を作り直す
 - **docker compose の実行で「The "FIREBASE_PROJECT_ID" variable is not set」と警告が出る**:リポジトリ直下に `.env` がないか、キーが足りない。「初回の準備」の 2 を行う。
 - **ログインのポップアップで「auth/unauthorized-domain」と出る**:Firebase のコンソールの「Authentication」の「設定」で、「承認済みドメイン」に `localhost` があるかを確かめる(初めから入っている)。
 - **VS Code で、`.vue` や `.ts` の import に赤線が出る**:`web/node_modules` がまだない。`docker compose run --rm web npm ci` を実行する。それでも消えないときは、コマンドパレットの「Developer: Reload Window」で VS Code を読み込み直す。
-
-## 技術一覧
-
-優先度の意味:
-
-- **A**:このアプリの中心となる技術
-- **B**:中心となる技術を補い、運用の安定、性能、開発の効率を高める技術
-- **C**:必要になったときに検討する技術
-
-### 導入済み
-
-#### バックエンド(Rails)
-
-| 技術 | 用途 | 優先度 |
-|---|---|---|
-| Ruby 3.4 / Rails 8(API モード) | 記事・タグ・ブックマークの API | A |
-| PostgreSQL | 本番は Cloud SQL、ローカルは Docker | A |
-| jwt gem(Firebase ID トークンの検証を自前実装) | Firebase Auth のログインを Rails 側で受ける | A |
-| RSpec | request spec 中心のテスト | A |
-| RuboCop / Brakeman / bundler-audit | 静的解析、脆弱性チェック | A |
-| ILIKE + pg_trgm(PostgreSQL の拡張) | 記事のキーワード検索([ADR 0011](docs/adr/0011-search-articles-with-ilike.md)、[ADR 0012](docs/adr/0012-article-indexes.md)) | B |
-
-rack-cors は使わない。画面と API が同じオリジンになるため([ADR 0008](docs/adr/0008-proxy-api-through-firebase-hosting.md))。
-
-#### フロントエンド(Vue)
-
-| 技術 | 用途 | 優先度 |
-|---|---|---|
-| Vue 3 / TypeScript / Vite | SPA 本体 | A |
-| Vue Router / Pinia | 画面遷移、ログイン状態の管理 | A |
-| Firebase JS SDK | ログイン、ID トークンの取得 | A |
-| Vitest / vue-tsc | 単体テスト、型チェック | A |
-
-#### Firebase
-
-| 技術 | 用途 | 優先度 |
-|---|---|---|
-| Firebase Authentication | Google ログイン。発行された ID トークンを Rails が検証する | A |
-| Firebase Hosting | Vue の配信。`/api` は Cloud Run へ転送 | B |
-
-#### Google Cloud
-
-| 技術 | 用途 | 優先度 |
-|---|---|---|
-| Cloud Run | Rails の実行基盤 | A |
-| Artifact Registry | Docker イメージの置き場 | A |
-| Cloud SQL for PostgreSQL | 本番 DB | A |
-| Secret Manager | `RAILS_MASTER_KEY`、DB パスワードなど | A |
-| IAM(サービスアカウント、最小権限) | Cloud Run・CI それぞれに必要な権限だけを付与 | A |
-| Cloud Logging / Error Reporting | 構造化ログ、例外の一覧 | A |
-| 予算アラート | 想定外の課金を防ぐ | A |
-
-#### CI/CD・チーム開発
-
-| 技術 | 用途 | 優先度 |
-|---|---|---|
-| Git / GitHub(GitHub Flow、ブランチ保護、PR テンプレート) | 変更は必ず PR 経由 | A |
-| GitHub Actions(CI) | RSpec、RuboCop、Brakeman、bundler-audit、Vitest、vue-tsc を PR ごとに実行 | A |
-| GitHub Actions(CD)+ Workload Identity 連携 | main にマージすると、GitHub Actions が Cloud Run と Firebase Hosting に自動でデプロイする。GitHub Actions は、Google Cloud のサービスアカウントの鍵ファイルを持たず、デプロイのたびに、Google Cloud から短時間だけ有効な権限を借りる | A |
-| GitHub Projects | Issue の状態と見積もりを見るボード | A |
-
-#### 負荷・障害対策
-
-| 技術 / 取り組み | 用途 | 優先度 |
-|---|---|---|
-| Cloud Run の設定(最小 / 最大インスタンス、同時実行数) | スケール時の挙動と、Cloud SQL の最大接続数との関係を説明できるようにする | A |
-| インデックス設計、ページネーション、counter cache | 記事が増えても遅くならないこと | A |
-| ヘルスチェック(`/up`) | Rails が起動しているかを確認する | B |
-
-#### AI 活用
-
-| 技術 / 取り組み | 用途 | 優先度 |
-|---|---|---|
-| Claude Code | 設計の壁打ち、実装、レビュー | A |
-| CLAUDE.md(プロジェクト用) | 設計方針・コーディング規約を AI と共有 | A |
-| AI 利用ガイドライン(`docs/ai-guideline.md`) | 機密情報(鍵、`.env`、本番データ、個人情報)を AI に渡さないルール | A |
-| Claude Code の permissions 設定 | `.env` や `config/master.key` を読めないように deny する(ルールを仕組みで守る) | A |
-
-### 今後導入予定
-
-まだ入れていない技術と取り組み。フェーズの内容は [docs/roadmap.md](docs/roadmap.md) にある。
-
-| フェーズ | 技術 / 取り組み | 用途 | 優先度 |
-|---|---|---|---|
-| 4 | Cloud Monitoring | 稼働時間チェック、レイテンシ・エラー率のアラート | B |
-| 4 | k6 | 負荷試験(記事一覧・検索 API) | B |
-| 4 | 障害対応手順書(runbook) | 「DB に繋がらない」「エラー率が上がった」ときの確認手順 | B |
-| 4 | Bullet | N+1 の検出 | B |
-| 4 | Rack::Attack | レート制限(連投・総当たり対策) | B |
-| 4 | SIGTERM 時の終了処理 | Cloud Run の入れ替え時にリクエストを落とさない | B |
-| 4 | Dependabot | 依存ライブラリの更新 | B |
-| 4 | ESLint / Prettier | 静的解析、整形 | B |
-| 5 | Active Storage + Cloud Storage | 記事のサムネイル画像と、その保存先 | A |
-| 5 | Cloud Firestore | 記事へのコメントやリアクションなど、リアルタイム反映したい部分 | A |
-| 5 | Firestore セキュリティルール + ルールのテスト | 本人以外が書き込めないことをテストで保証 | A |
-| 5 | Firebase Emulator Suite | ローカル開発、CI でのルールテスト | A |
-| 未定 | カスタムコマンド / スキル | PR 作成、レビュー観点チェックなど、繰り返す作業の定型化 | B |
-| 未定 | Solid Queue または Cloud Tasks | 非同期処理(画像処理、通知など) | C |
-| 未定 | Cloud Trace | 遅いリクエストの原因調査 | C |
-| 未定 | Terraform | Google Cloud のインフラのコード化 | C |
-
-## ディレクトリ構成
-
-```
-.
-├── api/           # Rails API
-├── web/           # Vue 3 SPA
-├── docs/          # 仕様書、ADR、全体像、計測の記録、学習ノート
-├── .github/       # GitHub Actions、PR テンプレート
-├── .claude/       # Claude Code の設定(秘密情報のファイルを読ませない)
-├── compose.yaml   # ローカル開発環境(Docker Compose)
-├── firebase.json  # Firebase Hosting の設定
-└── CLAUDE.md      # Claude Code への作業ルール
-```
 
 ## 費用の目安
 

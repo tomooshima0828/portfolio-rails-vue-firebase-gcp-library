@@ -12,7 +12,7 @@
 | ログイン | Google アカウントでログインする。Rails は Firebase の ID トークンを検証して会員を特定する | Firebase Auth | Vue の Google ログインと Rails の検証(#8、#11) |
 | 記事の投稿・編集・削除 | ログインした会員が、自分の記事を投稿・編集・削除する | Rails(PostgreSQL) | 投稿・編集・削除の API と画面(#10、#12、#55) |
 | 記事の一覧・詳細 | 記事を一覧と詳細で表示する | Rails(PostgreSQL) | 一覧と詳細の API と画面。一覧は 20件ずつのページに分ける(#10、#12、#62、#56) |
-| 検索 | 記事をキーワードで検索する | Rails(PostgreSQL) | 記事のタイトルと本文を、キーワードの部分一致で探す API と画面。タグの絞り込みと組み合わせられる(#58、[ADR 0011](adr/0011-search-articles-with-ilike.md)) |
+| 検索 | 記事をキーワードで検索する | Rails(PostgreSQL) | 記事のタイトルと本文を、キーワードの部分一致で探す API と画面。タグの絞り込みと組み合わせられる(#58、[ADR 0011](adr/0011-search-articles-with-ilike.md))。3文字以上の語は、インデックスで速く探す(#61、[ADR 0012](adr/0012-article-indexes.md)) |
 | タグ | 記事にタグを付け、タグで絞り込む | Rails(PostgreSQL) | 記事にタグを付ける API と画面。一覧を1つのタグで絞り込む(#57) |
 | ブックマーク | 会員が記事をブックマークし、一覧で見る | Rails(PostgreSQL) | 記事をブックマークする・外す API と、詳細画面のボタン。ブックマークした記事の一覧の API と画面。一覧画面と詳細画面に、記事ごとのブックマークの数を出す(#59) |
 | サムネイル画像 | 記事にサムネイル画像を付ける | Cloud Storage(Active Storage) | 未実装 |
@@ -103,6 +103,11 @@ Rails(PostgreSQL)のテーブル。テーブルどうしの関連の全体像(�
 | `body` | text | 必須 |
 | `bookmarks_count` | integer | 必須、既定値 0。ブックマークの数(`Bookmark` の counter cache) |
 | `created_at`、`updated_at` | datetime | 必須 |
+
+一覧と検索のために、次の2つのインデックスを付ける(#61、[ADR 0012](adr/0012-article-indexes.md))。
+
+- (`created_at`, `id`):記事を新しい順に並べて、ページの 20件を取る
+- `title` と `body`(拡張 pg_trgm の GIN):3文字以上の語を、タイトルと本文から探す。2文字以下の語では使われない
 
 関連:会員(`members`)1人が、記事(`articles`)を複数持つ。
 

@@ -49,6 +49,7 @@ erDiagram
 
 - すべてのテーブルに `created_at` と `updated_at` があるが、図では省く
 - 図に描いたカラムは、すべて必須(`null: false`)
+- `articles` は、`member_id` のほかに、一覧と検索を速くするインデックスが2つある([ADR 0012](../adr/0012-article-indexes.md))。新しい順に並べるための (`created_at`, `id`) と、3文字以上の語を探すための `title` と `body`(拡張 pg_trgm の GIN)
 - `article_tags` は、`article_id` と `tag_id` の組に一意のインデックスがある(同じ記事に同じタグを二重に付けない)。`tag_id` だけのインデックスもある
 - `bookmarks` は、`member_id` と `article_id` の組に一意のインデックスがある(同じ会員が同じ記事を二重にブックマークしない)。`article_id` だけのインデックスもある
 

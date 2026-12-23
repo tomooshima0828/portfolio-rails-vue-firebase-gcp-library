@@ -40,11 +40,28 @@ function bookmarksLink(wrapper: VueWrapper) {
   return wrapper.findAllComponents(RouterLinkStub).find((link) => link.text() === 'ブックマーク')
 }
 
+// ヘッダーのサービス名のリンク
+function siteNameLink(wrapper: VueWrapper) {
+  return wrapper.findAllComponents(RouterLinkStub).find((link) => link.text() === 'Knowledge Library')
+}
+
 const member = { uid: 'uid-1' } as User
 
 describe('App', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('ログインの状態に関係なく、一覧画面へのリンク「Knowledge Library」を出す', async () => {
+    const wrapper = mountApp()
+    // ログイン状態の確認中
+    expect(siteNameLink(wrapper)?.props('to')).toBe('/')
+
+    await notifyAuthState(null)
+    expect(siteNameLink(wrapper)?.props('to')).toBe('/')
+
+    await notifyAuthState(member)
+    expect(siteNameLink(wrapper)?.props('to')).toBe('/')
   })
 
   it('ログイン状態の確認中は、ボタンを出さない', () => {

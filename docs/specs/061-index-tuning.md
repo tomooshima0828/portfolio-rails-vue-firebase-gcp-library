@@ -67,7 +67,7 @@ Issue: #61
 5. `docs/measurements/061-articles-index.md`:改善前の数値
 6. `api/db/migrate/…_add_created_at_id_index_to_articles.rb`:候補1のインデックス(`db/schema.rb` の更新も含む)
 7. `docs/measurements/061-articles-index.md`:候補1を足した後の数値
-8. `api/db/migrate/…_add_trigram_indexes_to_articles.rb`:候補2の拡張とインデックス(`db/schema.rb` の更新も含む)
+8. `api/db/migrate/…_add_trigram_index_to_articles.rb`:候補2の拡張とインデックス(`db/schema.rb` の更新も含む)
 9. `docs/measurements/061-articles-index.md`:候補2を足した後の数値
 10. `docs/adr/0012-article-indexes.md`:インデックスの決定
 11. `docs/notes/erd.md` と `docs/architecture.md`:足したインデックス

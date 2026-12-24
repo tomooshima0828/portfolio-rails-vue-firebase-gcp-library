@@ -52,7 +52,7 @@ Rails エンジニアとしての設計・開発・運用のスキルを、本�
 | チーム開発の進め方 | ・Issue<br>・見積もり<br>・PR<br>・CI の成功を必須にしたマージ<br>・[開発の進め方](docs/development-flow.md) | — |
 | セキュリティ | ・ID トークン検証の自前実装とそのテスト<br>・Secret Manager<br>・最小権限の IAM<br>・鍵ファイルを使わない CI デプロイ([ADR 0009](docs/adr/0009-deploy-with-workload-identity-federation.md)) | ・Firestore セキュリティルールとそのテスト |
 | Web サービスのインフラ | ・Docker → Artifact Registry → Cloud Run<br>・Cloud SQL<br>・Firebase Hosting<br>・[構成](docs/architecture.md)と、選んだ理由([ADR](docs/adr/)) | ・Cloud Storage |
-| 負荷・障害対策 | ・インデックス設計([ADR 0012](docs/adr/0012-article-indexes.md))<br>・[Cloud Run のスケール設定と DB 接続数の計算](docs/production-setup.md#6-スケールの設定35)<br>・構造化ログと Error Reporting([ADR 0010](docs/adr/0010-structured-logging-without-gems.md)) | ・監視とアラート<br>・負荷試験(k6)<br>・障害対応手順書<br>・N+1 の検出(Bullet) |
+| 負荷・障害対策 | ・インデックス設計([ADR 0012](docs/adr/0012-article-indexes.md))<br>・[Cloud Run のスケール設定と DB 接続数の計算](docs/production-setup.md#6-スケールの設定35)<br>・構造化ログと Error Reporting([ADR 0010](docs/adr/0010-structured-logging-without-gems.md))<br>・[稼働時間チェックとメール通知](docs/production-setup.md#9-稼働時間チェックとアラート79) | ・レイテンシとエラー率のアラート<br>・負荷試験(k6)<br>・障害対応手順書<br>・N+1 の検出(Bullet) |
 | Ruby on Rails での開発 | ・実務経験<br>・本リポジトリのコード品質(テスト、静的解析、設計の説明) | — |
 | AI を使った開発 | ・Claude Code を使った[開発フロー](docs/development-flow.md)を docs に記録 | — |
 | AI を使うときの機密情報の扱い | ・[AI に渡さない情報の線引き](docs/ai-guideline.md)<br>・それを仕組みで守る[設定](.claude/settings.json) | — |
@@ -114,6 +114,7 @@ rack-cors は使わない。画面と API が同じオリジンになるため([
 | Secret Manager | `RAILS_MASTER_KEY`、DB パスワードなど | A |
 | IAM(サービスアカウント、最小権限) | Cloud Run・CI それぞれに必要な権限だけを付与 | A |
 | Cloud Logging / Error Reporting | 構造化ログ、例外の一覧 | A |
+| Cloud Monitoring(稼働時間チェック、アラート) | 本番の API を5分ごとに呼び出し、失敗したらメールで通知する | B |
 | 予算アラート | 想定外の課金を防ぐ | A |
 
 #### CI/CD・チーム開発
@@ -148,7 +149,7 @@ rack-cors は使わない。画面と API が同じオリジンになるため([
 
 | フェーズ | 技術 / 取り組み | 用途 | 優先度 |
 |---|---|---|---|
-| 4 | Cloud Monitoring | 稼働時間チェック、レイテンシ・エラー率のアラート | B |
+| 4 | Cloud Monitoring(レイテンシ・エラー率) | 応答の遅れとエラーの増加を、アラートで通知する | B |
 | 4 | k6 | 負荷試験(記事一覧・検索 API) | B |
 | 4 | 障害対応手順書(runbook) | 「DB に繋がらない」「エラー率が上がった」ときの確認手順 | B |
 | 4 | Bullet | N+1 の検出 | B |

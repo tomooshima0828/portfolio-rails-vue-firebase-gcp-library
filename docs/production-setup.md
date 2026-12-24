@@ -37,6 +37,7 @@
 | Artifact Registry のクリーンアップ ポリシー | 最新の2つのイメージを残し、それ以外を削除する |
 | サービス `api` のスケール | 同時実行数 `3`、最大インスタンス数 `2`(サービス全体の値)、最小インスタンス数 `0` |
 | Puma のスレッド数、接続の上限 | 環境変数 `RAILS_MAX_THREADS=3`(サービス `api` だけ)。worker は 1 つ(`WEB_CONCURRENCY` を設定していない) |
+| 稼働時間チェック、アラート ポリシー | `api-articles`(5分ごとに `/api/articles` を呼び出す)、`api-articles-uptime-failure`(失敗と復旧をオーナーにメールで知らせる)。9章 |
 
 ## 1. プロジェクトと課金(#29)
 
@@ -590,6 +591,8 @@ gcloud run deploy api \
 ### 3.10 DB を止めて確かめ、動かし直す
 
 DB を止めたときに、DB を使わない `/up` は動き続け、DB を使う `/api/articles` だけがエラーになることを確かめる(仕様書の AC-6)。ADR 0007 で、予算アラートが来たときの応急処置として「止める」を使うため。
+
+> **注意**:#79 の後は、停止すると稼働時間チェックが失敗し、メールが届く。長く停止・削除するときは、先にアラート ポリシーを無効にする(9.5)。
 
 1. 「Cloud SQL」でインスタンス `db` を開き、「停止」を押す。状態が停止になるまで待つ
 2. 3.11 の curl で、`/up` が 200、`/api/articles` が 500 であることを確かめる
@@ -1391,3 +1394,82 @@ gcloud run jobs executions list --job=migrate --region=$R --project=$P --limit=3
 - **記事の URL は変わらない**:日記の末尾に書き足す限り、同じ記事には同じ ID が付く。途中に差し込むと、その後ろの記事の ID がずれる
 - **Cloud SQL を作り直したときは、8.2 をもう一度実行する**:表を作るジョブ(`db:migrate`)の後に実行すれば、同じ記事が、同じ ID と投稿日時で戻る
 - **サンプルの記事は、画面から編集・削除できない**:会員 `sample-member` の `firebase_uid` は Firebase が発行したものではないので、この会員としてログインすることはできない
+
+## 9. 稼働時間チェックとアラート(#79)
+
+作業した日:2026-12-24
+
+本番の記事一覧 API を5分ごとに呼び出し、失敗したらオーナーにメールを送る。仕様と、値を選んだ理由は [docs/specs/079-uptime-check.md](specs/079-uptime-check.md)。
+
+### 9.1 通知チャンネルを作成する
+
+コンソールの Monitoring で「アラート」→「Edit notification channels」→ Email の「Add New」を開き、オーナーのメールアドレスを、表示名 `owner-email` で登録する。メールアドレスは、リポジトリに書かない。
+
+### 9.2 稼働時間チェックとアラート ポリシーを作成する
+
+Monitoring の「稼働時間チェック」→「Create Uptime Check」で、次の値を設定する。アラート ポリシーも、同じ画面で作成できる。
+
+| 画面 | 項目 | 値 |
+|---|---|---|
+| Target | Protocol、Resource Type | HTTPS、URL |
+| | Hostname | `knowledge-library-prod.web.app` |
+| | Path | `/api/articles` |
+| | Check Frequency | 5 minutes |
+| | Regions、SSL 証明書の検証 | 初めの値のまま(Global、有効) |
+| Response Validation | Response Timeout | 30 秒 |
+| | Content matching | Contains、`"articles"`(`"` も含める) |
+| | Response code | 初めの値のまま(2xx) |
+| Alert & Notification | Name | `api-articles-uptime-failure` |
+| | Duration | 1 minute(2つ以上のリージョンで失敗が続いた時間) |
+| | Notification channels | `owner-email` |
+| Review | Title | `api-articles` |
+
+「Create」の前に「Test」を押し、成功することを確認する。作成した後、アラート ポリシーの編集画面で「Notify on alert closure」がオンになっていることを確認する。オフの場合、復旧のメールは届かない。
+
+### 9.3 確認する
+
+```bash
+P=knowledge-library-prod
+# 稼働時間チェックの設定
+gcloud monitoring uptime list-configs --project=$P \
+  --format='yaml(displayName,httpCheck,period,timeout,contentMatchers)'
+# アラート ポリシーが有効になっている(True)
+gcloud monitoring policies list --project=$P --format='value(displayName,enabled)'
+```
+
+#79 では、作成の後、6か所(米国3、ベルギー、シンガポール、サンパウロ)のすべてで成功した。
+
+### 9.4 Cloud SQL を停止して、メールが届くことを確認する
+
+3.10 の手順で Cloud SQL を停止し、メールが届いた後に開始する。#79 では、次のとおりだった(2026-12-24)。
+
+| 時刻 | できごと |
+|---|---|
+| 12:14:14 | Cloud SQL の停止が完了。`/api/articles` は 500、`/up` は 200 |
+| 12:15:10 | 最初の失敗を検知(以後、6か所すべてが失敗) |
+| 12:18:28 | アラートが発生(停止の完了から約4分)。停止のメールは、12:21 までに届いた(停止の完了から7分以内) |
+| 12:21:33 | Cloud SQL の開始を操作 |
+| 12:29:24 | Cloud SQL の開始が完了 |
+| 12:34:09 | アラートがクローズ(開始の完了から約5分)。復旧のメールも届いた |
+
+`/up` は、DB が停止しても 200 を返した。`/up` を呼び出す設定では、この停止を検知できない。
+
+### 9.5 注意点
+
+- **Cloud SQL を長く停止・削除するときは、先にアラート ポリシーを無効にする**:[ADR 0007](adr/0007-cloud-sql-idle-periods.md) のとおりに削除すると、停止として通知される。Monitoring の「アラート」で `api-articles-uptime-failure` を無効にし、作り直した後に有効に戻す
+- **`/api/articles` の URL か、レスポンスの `articles` の名前を変えるときは、稼働時間チェックも変更する**:変更しないと、API が正常でも失敗と判定される
+
+### 9.6 コールドスタートの回数
+
+5分ごとの呼び出しで、コールドスタート(6.4)が減ったかを、インスタンスの起動の回数で比べる。デプロイによる起動は、稼働時間チェックと関係がないので分けて数える。
+
+| 期間(24時間) | リクエストによる起動(`AUTOSCALING`) | デプロイによる起動(`DEPLOYMENT_ROLLOUT`) |
+|---|---|---|
+| 設定の前(12-23 12:02 〜 12-24 12:02) | 15 回 | 11 回 |
+| 設定の後(12-24 12:34 〜 12-25 12:34) | 計測中 | 計測中 |
+
+```bash
+# 起動の時刻と理由。期間は UTC で指定する
+gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.service_name="api" AND textPayload:"Starting new instance" AND timestamp>="2026-12-23T03:02:06Z" AND timestamp<"2026-12-24T03:02:06Z"' \
+  --project=$P --limit=200 --format='value(timestamp,textPayload)'
+```

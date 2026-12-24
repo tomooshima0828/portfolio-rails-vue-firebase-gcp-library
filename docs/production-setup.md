@@ -1466,7 +1466,7 @@ gcloud monitoring policies list --project=$P --format='value(displayName,enabled
 | 期間(24時間) | リクエストによる起動(`AUTOSCALING`) | デプロイによる起動(`DEPLOYMENT_ROLLOUT`) |
 |---|---|---|
 | 設定の前(12-23 12:02 〜 12-24 12:02) | 15 回 | 11 回 |
-| 設定の後(12-24 12:34 〜 12-25 12:34) | 【要記入】 | 【要記入】 |
+| 設定の後(12-24 12:34 〜 12-25 12:34) | 計測中 | 計測中 |
 
 ```bash
 # 起動の時刻と理由。期間は UTC で指定する
